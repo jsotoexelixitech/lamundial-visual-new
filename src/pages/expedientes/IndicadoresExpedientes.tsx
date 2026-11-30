@@ -11,6 +11,7 @@ import {
 import { AvisoError, BarraApilada, BarrasH, Esqueleto, type TonoGrafico } from './expedientes-ui';
 import { categoriasVisibles, numero } from './expedientes-format';
 import { useReanimar } from './expedientes-anim';
+import { CargandoMonitor } from './kpi-anim';
 import {
   BloqueHistorico,
   BloqueOcr,
@@ -138,6 +139,7 @@ export function IndicadoresExpedientes({
 
       {cargando && !res ? (
         <>
+          <CargandoMonitor texto="Cargando indicadores" />
           <EsqueletoKpi />
           <div className="mx-panel">
             <Esqueleto filas={3} texto="Cargando indicadores…" />

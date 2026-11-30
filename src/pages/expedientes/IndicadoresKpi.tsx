@@ -840,6 +840,11 @@ export function BloqueHistorico({ h, escritorio }: { h: HistoricoExpedientes; es
           </div>
         )}
       </div>
+      <p className="mx-que-mide-nota text-xs mx-muted">
+        Este bloque cuenta <strong>todas las pólizas del año</strong> en Sis2000. «Pasaron por el OCR» de
+        arriba cuenta solo los <strong>expedientes</strong> que ya están en el monitor. El detalle,
+        con filtros y Excel, está en la pestaña «Histórico 2026».
+      </p>
       <p className="text-xs mx-muted">
         Carga {ESTADO_CARGA[h.carga.estado] ?? h.carga.estado}
         {h.carga.enCurso ? ' (corriendo ahora)' : ''}

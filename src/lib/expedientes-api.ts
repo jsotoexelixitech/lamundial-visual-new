@@ -18,6 +18,12 @@ import {
   type ProductorCatalogo,
   type ProductorOcr,
 } from './ocr-productores';
+import {
+  normalizarListado,
+  parametrosHistorico,
+  type FiltrosHistorico,
+  type ListadoHistorico,
+} from '@/pages/expedientes/historico-listado';
 
 // ─── Tipos del contrato ────────────────────────────────────────────────────
 
@@ -1133,6 +1139,42 @@ export async function obtenerHistorico(): Promise<HistoricoExpedientes | null> {
     const e = toExpedientesError(err, 'coleccion');
     if (e.status === 404 || e.kind === 'apagado') return null;
     throw e;
+  }
+}
+
+/** Pólizas del histórico 2026 (paginadas, con filtros) y su resumen. Lanza si Nexus no responde. */
+export async function obtenerHistoricoPolizas(f: FiltrosHistorico): Promise<ListadoHistorico> {
+  try {
+    const { data } = await api.get(`${BASE}/historico/polizas`, {
+      headers: authHeaders(),
+      params: parametrosHistorico(f),
+    });
+    const r = normalizarListado(unwrap<unknown>(data));
+    if (!r) throw new ExpedientesError('servidor', 'Nexus todavía no tiene el listado del histórico.');
+    return r;
+  } catch (err) {
+    if (isExpedientesError(err)) throw err;
+    throw toExpedientesError(err, 'coleccion');
+  }
+}
+
+/** Excel del histórico (hojas Detalle y Resumen) con los mismos filtros. */
+export async function descargarHistoricoExcel(
+  f: FiltrosHistorico,
+): Promise<{ blob: Blob; nombre: string }> {
+  try {
+    const { page: _p, pageSize: _s, ...filtros } = f;
+    const res = await api.get(`${BASE}/historico/polizas/excel`, {
+      headers: authHeaders(),
+      params: parametrosHistorico(filtros),
+      responseType: 'blob',
+      timeout: TIMEOUT_UPLOAD_MS,
+    });
+    const cab = String(res.headers?.['content-disposition'] ?? '');
+    const nombre = /filename="?([^";]+)"?/i.exec(cab)?.[1] ?? 'historico-polizas.xlsx';
+    return { blob: res.data as Blob, nombre };
+  } catch (err) {
+    throw toExpedientesError(err, 'coleccion');
   }
 }
 

@@ -7,6 +7,13 @@ import {
   type Indicadores,
 } from '@/lib/expedientes-api';
 import { categoriasVisibles, lineaSumaIncompletos, numero } from './expedientes-format';
+import { CargandoMonitor, NumeroAnimado, useMontado } from './kpi-anim';
+
+/** Relleno de la barra de avance: crece desde 0 al montar y se reacomoda con suavidad. */
+function BarraProgreso({ pct }: { pct: number }) {
+  const listo = useMontado(150);
+  return <div style={{ width: listo ? `${pct}%` : '0%' }} />;
+}
 
 /** Sobre la banda oscura solo se pinta lo que pide atención, y solo si la cifra es mayor que cero. */
 const TONO_BANDA: Partial<Record<CategoriaIncompleto, 'rojo' | 'violeta'>> = {
@@ -58,18 +65,21 @@ function Cifra({
   valor,
   desc,
   className = '',
+  indice = 0,
   children,
 }: {
   label: string;
   valor: number | null;
   desc: string;
   className?: string;
+  /** Posición en la fila: escalona la entrada y el conteo. */
+  indice?: number;
   children?: ReactNode;
 }) {
   return (
-    <dl className={`mx-resumen-item ${className}`}>
+    <dl className={`mx-resumen-item ${className}`} style={{ ['--i' as string]: indice }}>
       <dt>{label}</dt>
-      <dd className="mx-num">{valor === null ? '…' : numero(valor)}</dd>
+      <dd className="mx-num">{valor === null ? '…' : <NumeroAnimado valor={valor} retraso={indice * 70} />}</dd>
       <dd className="mx-resumen-desc">{desc}</dd>
       {children}
     </dl>
@@ -123,6 +133,14 @@ export function ResumenExpedientes({
   }, [area, desde, hasta, clave]);
 
   if (fallo && !datos) return null;
+  // Primera carga: barra de progreso en la cabecera oscura (nunca vuelve a 0 mientras espera).
+  if (!datos) {
+    return (
+      <section className="mx-resumen" aria-label="Resumen de expedientes" aria-busy>
+        <CargandoMonitor texto="Cargando el resumen de expedientes" oscuro />
+      </section>
+    );
+  }
 
   const filtrado = !!(area || desde || hasta);
   // Las emisiones de Nexus no tienen área: el cuadre solo se muestra sin filtro de área.
@@ -163,7 +181,7 @@ export function ResumenExpedientes({
             aria-valuemax={100}
             aria-label="Porcentaje de pólizas con expediente completo"
           >
-            <div style={{ width: `${pctCompletos(datos)}%` }} />
+            <BarraProgreso pct={pctCompletos(datos)} />
           </div>
         </div>
       )}
@@ -176,6 +194,7 @@ export function ResumenExpedientes({
             valor={valor('total')}
             desc="Pólizas emitidas por el Marketplace que pasaron por el OCR."
             className="mx-resumen-ec-total"
+            indice={0}
           />
           <span className="mx-resumen-op mx-resumen-ec-igual">=</span>
           <Cifra
@@ -183,6 +202,7 @@ export function ResumenExpedientes({
             valor={valor('completos')}
             desc="Todos los documentos requeridos están validados."
             className="mx-resumen-ec-comp"
+            indice={1}
           >
             {datos && verIa && (
               <dd className="mx-resumen-sub">
@@ -197,6 +217,7 @@ export function ResumenExpedientes({
             valor={valor('incompletos')}
             desc="Les falta al menos un documento por recibir, validar o corregir."
             className={`mx-resumen-ec-incomp ${incompletos > 0 ? 'is-ambar' : ''}`}
+            indice={2}
           />
         </div>
 
@@ -222,6 +243,7 @@ export function ResumenExpedientes({
                     valor={v}
                     desc={desc}
                     className={`mx-resumen-item--extra ${tono && v ? `is-${tono}` : ''}`}
+                    indice={3}
                   />
                 );
               })}
@@ -241,6 +263,7 @@ export function ResumenExpedientes({
             label="Pendientes de pago"
             valor={valor('pendientesPago')}
             desc="Emitidas como pendientes de cobro. No suma con lo demás: una póliza completa o incompleta puede estar pendiente de pago."
+            indice={4}
           />
         </div>
       </div>
