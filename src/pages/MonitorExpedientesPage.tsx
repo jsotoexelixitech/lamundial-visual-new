@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { BarChart3, CheckCircle2, FileWarning, Lock, RefreshCw, Settings2 } from 'lucide-react';
+import { BarChart3, CalendarRange, CheckCircle2, FileWarning, Lock, RefreshCw, Settings2 } from 'lucide-react';
 import { getCurrentUser, isSsoSession } from '@/lib/nexus-auth';
 import { isPortalAdmin } from '@/lib/portal-sso-config';
 import {
@@ -14,18 +14,20 @@ import {
 import { AvisoError, Cargando } from './expedientes/expedientes-ui';
 import { BandejaExpedientes, type FiltroActor } from './expedientes/BandejaExpedientes';
 import { IndicadoresExpedientes } from './expedientes/IndicadoresExpedientes';
+import { HistoricoPolizas } from './expedientes/HistoricoPolizas';
 import { ConfiguracionExpedientes } from './expedientes/ConfiguracionExpedientes';
 import { DetalleExpediente } from './expedientes/DetalleExpediente';
 import { ResumenExpedientes } from './expedientes/ResumenExpedientes';
 import './expedientes/expedientes.css';
 
-type TabId = 'incompletos' | 'completos' | 'indicadores' | 'configuracion';
+type TabId = 'incompletos' | 'completos' | 'indicadores' | 'historico' | 'configuracion';
 
 /** Indicadores es la primera pestaña y la que se abre por defecto. */
 const TABS: { id: TabId; label: string; Icon: typeof FileWarning; admin?: boolean }[] = [
   { id: 'indicadores', label: 'Indicadores', Icon: BarChart3 },
   { id: 'incompletos', label: 'Incompletos', Icon: FileWarning },
   { id: 'completos', label: 'Completos', Icon: CheckCircle2 },
+  { id: 'historico', label: 'Histórico 2026', Icon: CalendarRange },
   { id: 'configuracion', label: 'Configuración', Icon: Settings2, admin: true },
 ];
 const TAB_INICIAL: TabId = 'indicadores';
@@ -34,7 +36,7 @@ const TAB_INICIAL: TabId = 'indicadores';
  * Monitor de expedientes Marketplace (solo lectura).
  * Visual nueva para abrir desde Sis2000 por SSO (iframe): sin menú ni encabezado del portal,
  * a ancho completo. Entrada: /sso?nexus_token=…&next=/monitor-expedientes
- * Parámetros: ?tab=indicadores|incompletos|completos|configuracion · ?exp=<id> abre el detalle ·
+ * Parámetros: ?tab=indicadores|incompletos|completos|historico|configuracion · ?exp=<id> abre el detalle ·
  * ?canal=<código>|?productor=<código> (clic en el ranking de Indicadores) filtra la bandeja.
  * «Sin información» ya no es pestaña: Nexus concilia esas pólizas con el OCR o las descarta.
  * El encabezado muestra un resumen compacto en todas las pestañas.
@@ -307,6 +309,7 @@ const MonitorExpedientes: React.FC = () => {
               {id === 'indicadores' && (
                 <IndicadoresExpedientes recargaKey={recargaKey} onElegirActor={elegirActor} />
               )}
+              {id === 'historico' && <HistoricoPolizas onAbrir={(expId) => setParam('exp', String(expId))} />}
               {id === 'configuracion' && puedeConfigurar && (
                 <ConfiguracionExpedientes onGuardado={(c) => setModoValidacion(c.validacion)} />
               )}
