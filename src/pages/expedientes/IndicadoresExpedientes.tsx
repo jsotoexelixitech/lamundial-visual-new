@@ -11,7 +11,9 @@ import {
 import { AvisoError, BarraApilada, BarrasH, Esqueleto, type TonoGrafico } from './expedientes-ui';
 import { categoriasVisibles, numero } from './expedientes-format';
 import { useReanimar } from './expedientes-anim';
-import { CargandoMonitor } from './kpi-anim';
+import { CargandoMonitor, NumeroAnimado } from './kpi-anim';
+import { AyudaInfo } from './ayuda-ui';
+import { DESCRIPCION_AREA } from './ayudas-texto';
 import {
   BloqueHistorico,
   BloqueOcr,
@@ -149,19 +151,42 @@ export function IndicadoresExpedientes({
         <AvisoError error={errorGlobal} onReintentar={() => setReintento((n) => n + 1)} />
       ) : (
         <div ref={animRef} className={`grid gap-4 mx-ind-datos ${cargando ? 'is-recargando' : ''}`} aria-busy={cargando}>
-          <div className="mx-kpi-areas" role="group" aria-label="Área de los indicadores principales">
-            {AREAS.map((a) => (
-              <button
-                key={a.key}
-                type="button"
-                className="mx-kpi-area"
-                aria-pressed={areaKpi === a.key}
-                onClick={() => setAreaKpi(a.key)}
-              >
-                {a.titulo}
-              </button>
-            ))}
+          <div className="mx-kpi-areas mx-kpi-areas--tarjetas" role="group" aria-label="Área de los indicadores principales">
+            {AREAS.map((a, i) => {
+              const r = res?.[a.key];
+              const activa = areaKpi === a.key;
+              return (
+                <div key={a.key} className={`mx-area-op ${activa ? 'is-activa' : ''}`} style={{ animationDelay: `${i * 70}ms` }}>
+                  <button
+                    type="button"
+                    className="mx-kpi-area mx-area-btn"
+                    aria-pressed={activa}
+                    onClick={() => setAreaKpi(a.key)}
+                  >
+                    <span className="mx-area-ico" aria-hidden>
+                      <a.Icon size={16} aria-hidden />
+                    </span>
+                    <span className="mx-area-txt">
+                      <span className="mx-area-tit">{a.titulo}</span>
+                      <span className="mx-area-num">
+                        {r?.ok ? (
+                          <>
+                            <NumeroAnimado valor={r.data.total} retraso={i * 90} className="mx-num" /> pólizas
+                          </>
+                        ) : (
+                          '—'
+                        )}
+                      </span>
+                    </span>
+                  </button>
+                  <AyudaInfo id={`area.${a.key}`} oscuro={activa} />
+                </div>
+              );
+            })}
           </div>
+          <p className="mx-area-desc" aria-live="polite">
+            {DESCRIPCION_AREA[areaKpi]}
+          </p>
           {!kpiRes ? null : !kpiRes.ok ? (
             <AvisoError error={kpiRes.error} onReintentar={() => setReintento((n) => n + 1)} />
           ) : (
@@ -203,18 +228,32 @@ function RepartoConsolidado({ d }: { d: Indicadores }) {
   const p = d.porArea;
   if (!p) return null;
   const partes = [
-    { label: 'Canales alternos', valor: p.canales },
-    { label: 'Productores', valor: p.productores },
-    { label: 'Sin datos de quién la emitió', valor: p.sinDatos },
+    { label: 'Canales alternos', valor: p.canales, ayuda: 'area.C' },
+    { label: 'Productores', valor: p.productores, ayuda: 'area.P' },
+    { label: 'Sin datos de quién la emitió', valor: p.sinDatos, ayuda: 'area.sinDatos' },
   ];
+  const total = partes.reduce((s, x) => s + (x.valor || 0), 0);
   return (
     <div className="mx-kpi-reparto">
       <ul aria-label="Pólizas del consolidado según quién la emitió">
-        {partes.map((x) => (
-          <li key={x.label}>
-            <span>{x.label}</span> <strong className="mx-num">{numero(x.valor)}</strong>
-          </li>
-        ))}
+        {partes.map((x, i) => {
+          const pct = total > 0 ? Math.floor(((x.valor || 0) * 100) / total) : 0;
+          return (
+            <li key={x.label} className="mx-reparto-item" style={{ animationDelay: `${i * 80}ms` }}>
+              <span className="mx-reparto-cab">
+                <span>{x.label}</span>
+                <AyudaInfo id={x.ayuda} />
+              </span>
+              <strong className="mx-num">
+                <NumeroAnimado valor={x.valor || 0} retraso={i * 90} />
+              </strong>
+              <span className="mx-reparto-pct">{pct} % del consolidado</span>
+              <span className="mx-reparto-barra" aria-hidden>
+                <span style={{ width: `${pct}%` }} />
+              </span>
+            </li>
+          );
+        })}
       </ul>
       <p>Las pólizas sin datos de quién las emitió solo cuentan en Consolidado.</p>
     </div>
@@ -333,6 +372,7 @@ function TarjetaArea({
           <Icon size={17} aria-hidden />
         </span>
         <h3 className="mx-h2">{titulo}</h3>
+        <AyudaInfo id="area.tarjeta" />
         {resultado?.ok && (
           <span className="mx-ind-total">
             <strong>{numero(resultado.data.total)}</strong>
