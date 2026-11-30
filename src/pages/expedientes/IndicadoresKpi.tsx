@@ -1,3 +1,4 @@
+import { AyudaInfo } from './ayuda-ui';
 import React, { useState } from 'react';
 import { ChevronDown, Info } from 'lucide-react';
 import type {
@@ -155,7 +156,10 @@ export function KpiPrincipales({ d, clave }: { d: Indicadores; clave: unknown })
   return (
     <div className="mx-kpis" role="list" aria-label="Indicadores principales">
       <article className="mx-kpi mx-kpi--anillo" role="listitem">
-        <h3 className="mx-kpi-tit">Expedientes completos</h3>
+        <h3 className="mx-kpi-tit">
+          Expedientes completos
+          <AyudaInfo id="kpi.completitud" />
+        </h3>
         <p className="mx-kpi-desc">Pólizas con todos sus documentos validados.</p>
         <div className="mx-kpi-anillo-fila">
           <div className="mx-anillo-caja">
@@ -186,7 +190,10 @@ export function KpiPrincipales({ d, clave }: { d: Indicadores; clave: unknown })
         className={`mx-kpi ${conErrores > 0 ? 'is-rojo' : datosCambiados > 0 ? 'is-violeta' : ''}`}
         role="listitem"
       >
-        <h3 className="mx-kpi-tit">Piden atención</h3>
+        <h3 className="mx-kpi-tit">
+          Piden atención
+          <AyudaInfo id="kpi.atencion" />
+        </h3>
         <p className="mx-kpi-desc">Pólizas con algún documento errado o con datos cambiados.</p>
         <div className="mx-kpi-par">
           <div className={conErrores > 0 ? 'is-rojo' : ''}>
@@ -211,7 +218,10 @@ export function KpiPrincipales({ d, clave }: { d: Indicadores; clave: unknown })
       </article>
 
       <article className="mx-kpi mx-kpi--spark" role="listitem">
-        <h3 className="mx-kpi-tit">Completados en 7 días</h3>
+        <h3 className="mx-kpi-tit">
+          Completados en 7 días
+          <AyudaInfo id="kpi.completados7" />
+        </h3>
         <p className="mx-kpi-desc">
           Por la fecha en que quedaron completos: incluye pólizas antiguas validadas en estos días.
         </p>
@@ -227,7 +237,10 @@ export function KpiPrincipales({ d, clave }: { d: Indicadores; clave: unknown })
       </article>
 
       <article className="mx-kpi" role="listitem">
-        <h3 className="mx-kpi-tit">Tiempo medio para completar</h3>
+        <h3 className="mx-kpi-tit">
+          Tiempo medio para completar
+          <AyudaInfo id="kpi.tiempoMedio" />
+        </h3>
         <p className="mx-kpi-desc">
           De la emisión al día en que quedó completo: las pólizas antiguas validadas hace poco lo suben.
         </p>
@@ -243,7 +256,10 @@ export function KpiPrincipales({ d, clave }: { d: Indicadores; clave: unknown })
       </article>
 
       <article className="mx-kpi" role="listitem">
-        <h3 className="mx-kpi-tit">Recuperación por recordatorios</h3>
+        <h3 className="mx-kpi-tit">
+          Recuperación por recordatorios
+          <AyudaInfo id="kpi.recuperacion" />
+        </h3>
         <p className="mx-kpi-desc">Pólizas que completaron sus documentos después de recibir un correo.</p>
         <p className="mx-kpi-valor mx-num">
           {k.tasaRecuperacion == null ? (
@@ -294,11 +310,14 @@ export function EsqueletoKpi() {
 /** Plegable de la pestaña: abierto en escritorio, plegado en el móvil (la cifra clave se ve en el título). */
 function Plegable({
   titulo,
+  ayuda,
   resumen,
   abiertoInicial,
   children,
 }: {
   titulo: string;
+  /** Clave del «?» junto al título. */
+  ayuda?: string;
   resumen?: React.ReactNode;
   abiertoInicial: boolean;
   children: React.ReactNode;
@@ -312,6 +331,7 @@ function Plegable({
     >
       <summary>
         <h3 className="mx-h2">{titulo}</h3>
+        {ayuda && <AyudaInfo id={ayuda} />}
         {resumen && <span className="mx-ind-resumen">{resumen}</span>}
         <ChevronDown size={18} className={`mx-plegable-chev ${resumen ? '' : 'ml-auto'}`} aria-hidden />
       </summary>
@@ -528,6 +548,7 @@ export function PanelEmisores({ d, escritorio }: { d: Indicadores; escritorio: b
   return (
     <Plegable
       titulo="Por emisor"
+      ayuda="bloque.emisor"
       resumen={
         conIncompletas ? (
           <>
@@ -558,6 +579,7 @@ export function BloqueOcr({ d, escritorio }: { d: Indicadores; escritorio: boole
   return (
     <Plegable
       titulo="Pasaron por el OCR"
+      ayuda="bloque.ocr"
       resumen={
         <>
           <strong className="mx-num">{numero(o.pasaron)}</strong> de {numero(o.total)}
@@ -621,6 +643,7 @@ export function PanelesKpi({
     <>
       <Plegable
         titulo="Embudo de recordatorios"
+      ayuda="bloque.embudo"
         resumen={
           <>
             <strong className="mx-num">{numero(r.recibieron)}</strong> recibieron
@@ -662,6 +685,7 @@ export function PanelesKpi({
 
       <Plegable
         titulo="Documentos por estado"
+      ayuda="bloque.documentos"
         resumen={
           <>
             <strong className="mx-num">{numero(docsAtencion)}</strong> sin cargar u observados
@@ -691,6 +715,7 @@ export function PanelesKpi({
 
       <Plegable
         titulo="Pólizas sin documentos por canal y productor"
+      ayuda="bloque.canales"
         resumen={
           conIncompletos ? (
             <>
@@ -716,6 +741,7 @@ export function PanelesKpi({
 
       <Plegable
         titulo="Por producto"
+      ayuda="bloque.producto"
         resumen={
           <>
             <strong className="mx-num">{numero(k.porProducto.length)}</strong>{' '}
@@ -747,6 +773,7 @@ export function PanelesKpi({
 
       <Plegable
         titulo="Últimos 30 días"
+      ayuda="bloque.ultimos30"
         resumen={
           <>
             <strong className="mx-num">{numero(emitidas.reduce((a, x) => a + x.valor, 0))}</strong> emitidas
@@ -807,6 +834,7 @@ export function BloqueHistorico({ h, escritorio }: { h: HistoricoExpedientes; es
   return (
     <Plegable
       titulo={`Histórico ${anio}`.trim()}
+      ayuda="bloque.historico"
       resumen={
         t.total ? (
           <>

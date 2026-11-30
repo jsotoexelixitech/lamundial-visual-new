@@ -7,6 +7,7 @@ import {
   type Indicadores,
 } from '@/lib/expedientes-api';
 import { categoriasVisibles, lineaSumaIncompletos, numero } from './expedientes-format';
+import { AyudaInfo } from './ayuda-ui';
 import { CargandoMonitor, NumeroAnimado, useMontado } from './kpi-anim';
 
 /** Relleno de la barra de avance: crece desde 0 al montar y se reacomoda con suavidad. */
@@ -64,6 +65,7 @@ function Cifra({
   label,
   valor,
   desc,
+  ayuda,
   className = '',
   indice = 0,
   children,
@@ -71,6 +73,8 @@ function Cifra({
   label: string;
   valor: number | null;
   desc: string;
+  /** Clave del «?» con la explicación ampliada. */
+  ayuda?: string;
   className?: string;
   /** Posición en la fila: escalona la entrada y el conteo. */
   indice?: number;
@@ -78,7 +82,10 @@ function Cifra({
 }) {
   return (
     <dl className={`mx-resumen-item ${className}`} style={{ ['--i' as string]: indice }}>
-      <dt>{label}</dt>
+      <dt>
+        {label}
+        {ayuda && <AyudaInfo id={ayuda} oscuro />}
+      </dt>
       <dd className="mx-num">{valor === null ? '…' : <NumeroAnimado valor={valor} retraso={indice * 70} />}</dd>
       <dd className="mx-resumen-desc">{desc}</dd>
       {children}
@@ -171,7 +178,9 @@ export function ResumenExpedientes({
                 {numero(datos.completos)} de {numero(datos.total)}
               </strong>
             </span>
-            <span className="mx-num">{pctCompletos(datos)} %</span>
+            <span className="mx-num">
+              {pctCompletos(datos)} %<AyudaInfo id="resumen.avance" oscuro />
+            </span>
           </div>
           <div
             className="mx-bar"
@@ -194,6 +203,7 @@ export function ResumenExpedientes({
             valor={valor('total')}
             desc="Pólizas emitidas por el Marketplace que pasaron por el OCR."
             className="mx-resumen-ec-total"
+            ayuda="resumen.total"
             indice={0}
           />
           <span className="mx-resumen-op mx-resumen-ec-igual">=</span>
@@ -202,6 +212,7 @@ export function ResumenExpedientes({
             valor={valor('completos')}
             desc="Todos los documentos requeridos están validados."
             className="mx-resumen-ec-comp"
+            ayuda="resumen.completos"
             indice={1}
           >
             {datos && verIa && (
@@ -217,6 +228,7 @@ export function ResumenExpedientes({
             valor={valor('incompletos')}
             desc="Les falta al menos un documento por recibir, validar o corregir."
             className={`mx-resumen-ec-incomp ${incompletos > 0 ? 'is-ambar' : ''}`}
+            ayuda="resumen.incompletos"
             indice={2}
           />
         </div>
@@ -233,7 +245,7 @@ export function ResumenExpedientes({
               </span>
             </p>
             <div id={gridId} className="mx-resumen-grid">
-              {categorias.map(({ key, label, desc }) => {
+              {categorias.map(({ key, label, desc }, n) => {
                 const v = desglose ? desglose[key] : null;
                 const tono = TONO_BANDA[key];
                 return (
@@ -242,8 +254,9 @@ export function ResumenExpedientes({
                     label={label}
                     valor={v}
                     desc={desc}
+                    ayuda={`cat.${key}`}
                     className={`mx-resumen-item--extra ${tono && v ? `is-${tono}` : ''}`}
-                    indice={3}
+                    indice={3 + n}
                   />
                 );
               })}
@@ -263,6 +276,7 @@ export function ResumenExpedientes({
             label="Pendientes de pago"
             valor={valor('pendientesPago')}
             desc="Emitidas como pendientes de cobro. No suma con lo demás: una póliza completa o incompleta puede estar pendiente de pago."
+            ayuda="resumen.pendientesPago"
             indice={4}
           />
         </div>
