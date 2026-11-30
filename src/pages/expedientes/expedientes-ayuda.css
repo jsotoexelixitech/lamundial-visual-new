@@ -428,3 +428,183 @@
     transition: none;
   }
 }
+
+/* ── Selector de área de Indicadores (Consolidado / Canales alternos / Productores) ── */
+.mx-kpi-areas.mx-kpi-areas--tarjetas {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: 0.6rem;
+}
+
+.mx-area-op {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding-right: 0.4rem;
+  border-radius: 14px;
+  border: 1px solid var(--mx-line);
+  background: var(--mx-surface);
+  box-shadow: 0 1px 2px rgba(15, 26, 90, 0.06);
+  transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+  animation: mx-area-entra 0.45s ease both;
+}
+
+.mx-area-op:hover {
+  border-color: var(--mx-navy);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(15, 26, 90, 0.1);
+}
+
+.mx-area-op.is-activa {
+  background: linear-gradient(135deg, #0f1a5a 0%, #2e6dbf 100%);
+  border-color: #0f1a5a;
+  box-shadow: 0 8px 22px rgba(15, 26, 90, 0.25);
+}
+
+.mx-area-btn.mx-kpi-area {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-height: 3.6rem;
+  padding: 0.55rem 0.4rem 0.55rem 0.75rem;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--mx-ink);
+  text-align: left;
+}
+
+.mx-area-btn.mx-kpi-area[aria-pressed='true'] {
+  background: transparent;
+  color: #fff;
+}
+
+.mx-area-ico {
+  display: grid;
+  place-items: center;
+  width: 2.1rem;
+  height: 2.1rem;
+  border-radius: 10px;
+  background: #f0f2f8;
+  color: #0f1a5a;
+  flex-shrink: 0;
+}
+
+.mx-area-op.is-activa .mx-area-ico {
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+}
+
+.mx-area-txt {
+  display: grid;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.mx-area-tit {
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.mx-area-num {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--mx-muted);
+}
+
+.mx-area-num .mx-num {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--mx-navy);
+}
+
+.mx-area-op.is-activa .mx-area-num,
+.mx-area-op.is-activa .mx-area-num .mx-num {
+  color: #fff;
+}
+
+.mx-area-desc {
+  margin: -0.25rem 0 0;
+  padding-left: 0.75rem;
+  border-left: 3px solid #663af3;
+  font-size: 0.8rem;
+  color: var(--mx-muted);
+}
+
+/* ── Reparto del Consolidado ── */
+.mx-ind-datos .mx-kpi-reparto > ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0.6rem;
+}
+
+.mx-reparto-item {
+  display: grid;
+  gap: 0.3rem;
+  padding: 0.75rem 0.85rem;
+  border-radius: 12px;
+  border: 1px solid var(--mx-line-soft);
+  background: var(--mx-surface);
+  animation: mx-area-entra 0.45s ease both;
+}
+
+.mx-reparto-cab {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--mx-gris-fg);
+}
+
+.mx-kpi-reparto .mx-reparto-item > strong {
+  font-size: 1.45rem;
+  color: var(--mx-navy);
+  line-height: 1.1;
+}
+
+.mx-reparto-pct {
+  font-size: 0.72rem;
+  color: var(--mx-muted);
+}
+
+.mx-reparto-barra {
+  display: block;
+  height: 6px;
+  border-radius: 999px;
+  background: #eef0f7;
+  overflow: hidden;
+}
+
+.mx-reparto-barra > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #2e6dbf, #663af3);
+  transition: width 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes mx-area-entra {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mx-area-op,
+  .mx-reparto-item {
+    animation: none;
+  }
+  .mx-area-op,
+  .mx-reparto-barra > span {
+    transition: none;
+  }
+}

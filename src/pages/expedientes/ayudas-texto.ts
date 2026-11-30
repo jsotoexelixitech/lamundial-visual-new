@@ -168,6 +168,42 @@ export const AYUDAS: Record<string, AyudaTexto> = {
     titulo: '% que pasó por el OCR',
     texto: 'Las que pasaron por el OCR entre las que pasaron y las que no. Se redondea hacia abajo.',
   },
+  // ── Áreas de Indicadores (Consolidado / Canales alternos / Productores) ──
+  'area.todas': {
+    titulo: 'Consolidado',
+    texto:
+      'Todas las pólizas del monitor: Canales alternos + Productores + las pólizas sin datos de quién las emitió. Los gestores cuentan dentro de su canal.',
+    accion: 'Úsalo para ver el panorama completo; cambia a un área para ver solo sus cifras.',
+  },
+  'area.C': {
+    titulo: 'Canales alternos',
+    texto:
+      'Pólizas emitidas por canales alternos, incluidos sus gestores y puntos de comercialización. Las tarjetas y gráficos de abajo pasan a mostrar solo esta área.',
+    accion: 'Si los incompletos son altos, abre el ranking por canal y toca un canal para filtrar la bandeja.',
+  },
+  'area.P': {
+    titulo: 'Productores',
+    texto:
+      'Pólizas emitidas por productores. Las tarjetas y gráficos de abajo pasan a mostrar solo esta área.',
+    accion: 'Si los incompletos son altos, abre el ranking por productor y toca uno para filtrar la bandeja.',
+  },
+  'area.sinDatos': {
+    titulo: 'Sin datos de quién la emitió',
+    texto:
+      'Pólizas que no traen el canal ni el productor que las emitió. Solo cuentan en Consolidado, no tienen área propia.',
+  },
+  'area.tarjeta': {
+    titulo: 'Detalle por área',
+    texto:
+      'Cada tarjeta resume un área: estado documental, motivos de incompletos, pago y recordatorios. El total es de pólizas emitidas en el rango de fechas.',
+  },
+};
+
+/** Una línea bajo el selector de área de Indicadores. */
+export const DESCRIPCION_AREA: Record<string, string> = {
+  todas: 'Viendo todas las pólizas del monitor (canales alternos, productores y sin datos de emisor).',
+  C: 'Viendo solo las pólizas de canales alternos (con sus gestores y puntos de comercialización).',
+  P: 'Viendo solo las pólizas de productores.',
 };
 
 // ── Una línea por pestaña ──
