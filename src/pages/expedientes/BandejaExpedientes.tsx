@@ -507,6 +507,33 @@ export function BandejaExpedientes({
           <Vacio
             titulo={hayFiltros ? 'Ningún expediente coincide con los filtros' : textos.vacio}
             texto={hayFiltros ? 'Prueba con otros filtros o límpialos.' : undefined}
+            pistas={
+              hayFiltros
+                ? [
+                    'Revisa el rango de fechas y el área elegidos.',
+                    'La búsqueda por texto debe coincidir con la póliza o el asegurado.',
+                  ]
+                : estadoDoc === 'completo'
+                  ? [
+                      'Un expediente llega aquí cuando todos sus documentos quedan validados.',
+                      'Mientras tanto se ve en la pestaña Incompletos.',
+                    ]
+                  : [
+                      'No hay pólizas con documentos pendientes en este momento.',
+                      'Las nuevas aparecen aquí al pasar por el OCR.',
+                    ]
+            }
+            accion={
+              hayFiltros
+                ? {
+                    texto: 'Quitar los filtros',
+                    onClick: () => {
+                      setFiltros((p) => ({ ...FILTROS_INICIALES, agrupar: p.agrupar }));
+                      setPage(1);
+                    },
+                  }
+                : undefined
+            }
           />
         </>
       ) : (

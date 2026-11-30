@@ -18,6 +18,7 @@ import { HistoricoPolizas } from './expedientes/HistoricoPolizas';
 import { ConfiguracionExpedientes } from './expedientes/ConfiguracionExpedientes';
 import { DetalleExpediente } from './expedientes/DetalleExpediente';
 import { ResumenExpedientes } from './expedientes/ResumenExpedientes';
+import { DescripcionPestana, PanelComoLeer } from './expedientes/ayuda-ui';
 import './expedientes/expedientes.css';
 
 type TabId = 'incompletos' | 'completos' | 'indicadores' | 'historico' | 'configuracion';
@@ -277,6 +278,8 @@ const MonitorExpedientes: React.FC = () => {
       </header>
 
       <main className="mx-body">
+        <DescripcionPestana tab={tab} />
+        <PanelComoLeer />
         {tabsVisibles.map(({ id }) =>
           visitadas.has(id) ? (
             <div
@@ -284,6 +287,7 @@ const MonitorExpedientes: React.FC = () => {
               id={`mx-panel-${id}`}
               role="tabpanel"
               aria-labelledby={`mx-tab-${id}`}
+              aria-describedby="mx-tab-desc"
               hidden={tab !== id}
             >
               {id === 'incompletos' && (

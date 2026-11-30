@@ -457,7 +457,18 @@ export function Actualizando() {
   );
 }
 
-export function Vacio({ titulo, texto }: { titulo: string; texto?: string }) {
+/** Estado vacío con guía: qué significa y qué hacer (pistas y, si aplica, una acción). */
+export function Vacio({
+  titulo,
+  texto,
+  pistas,
+  accion,
+}: {
+  titulo: string;
+  texto?: string;
+  pistas?: string[];
+  accion?: { texto: string; onClick: () => void };
+}) {
   return (
     <div className="mx-estado">
       <span className="mx-estado-icono" aria-hidden>
@@ -465,6 +476,18 @@ export function Vacio({ titulo, texto }: { titulo: string; texto?: string }) {
       </span>
       <p className="mx-estado-titulo">{titulo}</p>
       {texto && <p>{texto}</p>}
+      {pistas && pistas.length > 0 && (
+        <ul className="mx-estado-pistas">
+          {pistas.map((p) => (
+            <li key={p}>{p}</li>
+          ))}
+        </ul>
+      )}
+      {accion && (
+        <button type="button" className="mx-btn mx-btn--ghost mx-btn--sm" onClick={accion.onClick}>
+          {accion.texto}
+        </button>
+      )}
     </div>
   );
 }

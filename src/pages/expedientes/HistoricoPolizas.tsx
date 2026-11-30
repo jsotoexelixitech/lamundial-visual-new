@@ -1,3 +1,4 @@
+import { AyudaInfo } from './ayuda-ui';
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Download, ExternalLink, Info, Loader2, Search, X } from 'lucide-react';
 import {
@@ -299,6 +300,8 @@ export function HistoricoPolizas({ onAbrir }: { onAbrir: (expedienteId: number) 
               <Vacio
                 titulo="Sin pólizas para estos filtros"
                 texto="Prueba con otro mes, origen o resultado, o quita los filtros."
+                pistas={['El histórico muestra solo pólizas del año cargadas desde Sis2000.']}
+                accion={activos > 0 || busqueda ? { texto: 'Quitar los filtros', onClick: limpiar } : undefined}
               />
             </div>
           ) : (
@@ -457,21 +460,21 @@ function TarjetasTotales({ t }: { t: CifrasListado }) {
   return (
     <div className="mx-hist-tarjetas" role="list" aria-label="Totales del histórico">
       <article className="mx-hist-card" role="listitem" style={{ ['--i' as string]: 0 }}>
-        <h3>Pólizas del año</h3>
+        <h3>Pólizas del año <AyudaInfo id="hist.total" /></h3>
         <p className="mx-hist-valor">
           <NumeroAnimado valor={t.total} />
         </p>
         <p className="mx-hist-sub">Emitidas en Sis2000 por canales digitales.</p>
       </article>
       <article className="mx-hist-card is-verde" role="listitem" style={{ ['--i' as string]: 1 }}>
-        <h3>Pasaron por el OCR</h3>
+        <h3>Pasaron por el OCR <AyudaInfo id="hist.paso" /></h3>
         <p className="mx-hist-valor">
           <NumeroAnimado valor={t.pasoOcr} />
         </p>
         <p className="mx-hist-sub">Con documentos en el OCR.</p>
       </article>
       <article className="mx-hist-card is-azul" role="listitem" style={{ ['--i' as string]: 2 }}>
-        <h3>No pasaron</h3>
+        <h3>No pasaron <AyudaInfo id="hist.nopaso" /></h3>
         <p className="mx-hist-valor">
           <NumeroAnimado valor={t.noPasoOcr} />
         </p>
@@ -481,7 +484,7 @@ function TarjetasTotales({ t }: { t: CifrasListado }) {
         </p>
       </article>
       <article className="mx-hist-card is-violeta" role="listitem" style={{ ['--i' as string]: 3 }}>
-        <h3>% que pasó por el OCR</h3>
+        <h3>% que pasó por el OCR <AyudaInfo id="hist.pct" /></h3>
         <p className="mx-hist-valor">
           {t.pctPasoOcr == null ? (
             '—'
