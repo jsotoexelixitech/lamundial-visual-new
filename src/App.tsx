@@ -68,6 +68,14 @@ function App() {
           }
         />
         <Route
+          path="/expediente/poliza"
+          element={
+            <Suspense fallback={null}>
+              <ExpedientePublicoPage modo="poliza" />
+            </Suspense>
+          }
+        />
+        <Route
           path="/expediente"
           element={
             <Suspense fallback={null}>
