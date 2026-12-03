@@ -34,6 +34,7 @@ import {
   polizaEnmascarada,
 } from './expedientes/expedientes-format';
 import { AccesoCedula } from './expedientes/AccesoCedula';
+import { AccesoPolizaGuardado } from './expedientes/AccesoPoliza';
 import './expedientes/expedientes.css';
 import './expedientes/expediente-publico.css';
 
@@ -79,7 +80,7 @@ type EstadoPagina =
  * oficial de La Mundial. Pensada primero para el móvil; en escritorio, banda de marca y
  * tarjeta más ancha. Animaciones solo en CSS y apagadas con `prefers-reduced-motion`.
  */
-export const ExpedientePublicoPage: React.FC = () => {
+export const ExpedientePublicoPage: React.FC<{ modo?: 'codigo' | 'poliza' }> = ({ modo = 'codigo' }) => {
   const [params, setParams] = useSearchParams();
   const token = (params.get('t') ?? '').trim();
   const [estado, setEstado] = useState<EstadoPagina>(() =>
@@ -145,7 +146,15 @@ export const ExpedientePublicoPage: React.FC = () => {
       <div className="mxp-wrap">
         <main className="mx-pub-card mxp-card" aria-live="polite">
           {/* Sin enlace: ingreso por cédula + código al correo registrado. */}
-          {!token && (
+          {!token && modo === 'poliza' && (
+            <AccesoPolizaGuardado
+              onAcceso={(t) => {
+                setEstado({ tipo: 'cargando' });
+                setParams({ t }, { replace: true });
+              }}
+            />
+          )}
+          {!token && modo !== 'poliza' && (
             <AccesoCedula
               onAcceso={(t) => {
                 setEstado({ tipo: 'cargando' });
