@@ -110,6 +110,11 @@ export interface Requisito {
    * `validadoEn` es la fecha en que se validó.
    */
   archivoCambiado?: { detectadoEn: string | null; motivo: 'otro' | 'no_existe'; validadoEn: string | null } | null;
+  /**
+   * 3-dic: posible documento alterado (uso interno). Solo viene con nivel sospecha o alta;
+   * nunca se muestra al asegurado.
+   */
+  alteracion?: { nivel: 'sospecha' | 'alta'; motivos: string[]; fuentes: string[] } | null;
 }
 
 export interface AseguradoResumen {
@@ -422,6 +427,8 @@ export interface FiltrosBandeja {
   sobrescritos?: boolean;
   /** 24-nov: solo pólizas con un documento cuyo archivo guardado hoy ya no es el analizado. */
   archivoCambiado?: boolean;
+  /** 3-dic: solo pólizas con un documento marcado como posible alteración. Se envía como `alteracion=true`. */
+  alteracion?: boolean;
   page: number;
   pageSize: number;
 }
@@ -774,7 +781,17 @@ function normalizarRequisitos(raw: unknown, documentos?: unknown): Requisito[] {
       actor: texto(r.actor) ?? texto(r.validadoPor),
       label: texto(r.label),
       archivoCambiado: archivoCambiadoDe(r.archivoCambiado, r.validadoEn),
+      alteracion: alteracionDe(r.alteracion),
     }));
+}
+
+function alteracionDe(raw: unknown): Requisito['alteracion'] {
+  if (!raw || typeof raw !== 'object') return null;
+  const a = raw as Record<string, unknown>;
+  if (a.nivel !== 'sospecha' && a.nivel !== 'alta') return null;
+  const lista = (v: unknown) =>
+    Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+  return { nivel: a.nivel, motivos: lista(a.motivos), fuentes: lista(a.fuentes) };
 }
 
 function archivoCambiadoDe(raw: unknown, validadoEn: unknown): Requisito['archivoCambiado'] {
@@ -847,7 +864,7 @@ function exclusionesAplicadas(raw: unknown): ExclusionAplicada[] {
 
 export async function listarExpedientes(f: FiltrosBandeja): Promise<PaginaExpedientes> {
   try {
-    const { conErrores, datosModificados, sobrescritos, archivoCambiado, ...resto } = f;
+    const { conErrores, datosModificados, sobrescritos, archivoCambiado, alteracion, ...resto } = f;
     const { data } = await api.get(BASE, {
       headers: authHeaders(),
       params: limpiarParams({
@@ -856,6 +873,7 @@ export async function listarExpedientes(f: FiltrosBandeja): Promise<PaginaExpedi
         datosModificados: datosModificados ? 'true' : undefined,
         sobrescritos: sobrescritos ? 'true' : undefined,
         archivoCambiado: archivoCambiado ? 'true' : undefined,
+        alteracion: alteracion ? 'true' : undefined,
       }),
     });
     const raw = unwrap<unknown>(data);

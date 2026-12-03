@@ -621,6 +621,27 @@ function TarjetaDocumento({
           {req.motivo}
         </p>
       )}
+      {req.alteracion && (
+        <div className="mx-aviso mx-aviso--error" role="alert">
+          <AlertTriangle size={18} aria-hidden className="shrink-0 mt-0.5" />
+          <div className="min-w-0">
+            <p className="font-semibold">
+              Posible alteración{req.alteracion.nivel === 'alta' ? ' (señales fuertes)' : ''}: revisar el documento
+            </p>
+            {req.alteracion.motivos.length > 0 && (
+              <ul className="mt-0.5 list-disc pl-5">
+                {req.alteracion.motivos.map((m, i) => (
+                  <li key={i}>{m}</li>
+                ))}
+              </ul>
+            )}
+            <p className="mt-0.5">
+              Es solo un aviso interno: el documento no se rechazó. Revíselo y, si hace falta, pida una foto original al
+              asegurado con «Observar».
+            </p>
+          </div>
+        </div>
+      )}
       {archivoCambiado && (
         <div className="mx-aviso mx-aviso--modificado" role="alert">
           <AlertTriangle size={18} aria-hidden className="shrink-0 mt-0.5" />

@@ -68,6 +68,8 @@ interface FiltrosUI {
   sobrescritos: boolean;
   /** 24-nov: el archivo guardado hoy ya no es el analizado. */
   archivoCambiado: boolean;
+  /** 3-dic: algún documento marcado como posible alteración. */
+  alteracion: boolean;
 }
 
 const FILTROS_INICIALES: FiltrosUI = {
@@ -83,6 +85,7 @@ const FILTROS_INICIALES: FiltrosUI = {
   datosModificados: false,
   sobrescritos: false,
   archivoCambiado: false,
+  alteracion: false,
 };
 
 const TAMANOS = [25, 50, 100];
@@ -164,6 +167,7 @@ export function BandejaExpedientes({
   // v12: documento sobrescrito = incompleto (hay que pedirlo de nuevo).
   const sobrescritos = estadoDoc === 'incompleto' && filtros.sobrescritos;
   const archivoCambiado = filtros.archivoCambiado;
+  const alteracion = filtros.alteracion;
   const canal = filtroActor?.grupo === 'canal' ? filtroActor.codigo : undefined;
   const productor = filtroActor?.grupo === 'productor' ? filtroActor.codigo : undefined;
 
@@ -193,6 +197,7 @@ export function BandejaExpedientes({
       datosModificados,
       sobrescritos,
       archivoCambiado,
+      alteracion,
       canal,
       productor,
       page,
@@ -209,7 +214,7 @@ export function BandejaExpedientes({
       .finally(() => {
         if (n === peticion.current) setCargando(false);
       });
-  }, [estadoDoc, estadoPago, area, producto, desde, hasta, vendedor, q, agrupar, conErrores, datosModificados, sobrescritos, archivoCambiado, canal, productor, page, pageSize, recargaKey, reintento]);
+  }, [estadoDoc, estadoPago, area, producto, desde, hasta, vendedor, q, agrupar, conErrores, datosModificados, sobrescritos, archivoCambiado, alteracion, canal, productor, page, pageSize, recargaKey, reintento]);
 
   const cambiar = <K extends keyof FiltrosUI>(k: K, v: FiltrosUI[K]) => {
     setFiltros((p) => ({ ...p, [k]: v }));
@@ -237,8 +242,9 @@ export function BandejaExpedientes({
     if (datosModificados) lista = lista.filter((it) => it.datosModificados);
     if (sobrescritos) lista = lista.filter((it) => it.requisitos.some(esDocumentoSobrescrito));
     if (archivoCambiado) lista = lista.filter((it) => it.requisitos.some((r) => !!r.archivoCambiado));
+    if (alteracion) lista = lista.filter((it) => it.requisitos.some((r) => !!r.alteracion));
     return lista;
-  }, [datos, conErrores, datosModificados, sobrescritos, archivoCambiado]);
+  }, [datos, conErrores, datosModificados, sobrescritos, archivoCambiado, alteracion]);
   const total = datos?.total ?? 0;
   const paginas = Math.max(1, Math.ceil(total / pageSize));
   const desdeN = total === 0 ? 0 : (page - 1) * pageSize + 1;
@@ -390,6 +396,16 @@ export function BandejaExpedientes({
             >
               <FileWarning size={14} aria-hidden />
               Archivo cambiado
+            </button>
+            <button
+              type="button"
+              className="mx-toggle mx-toggle--rojo"
+              aria-pressed={filtros.alteracion}
+              onClick={() => cambiar('alteracion', !filtros.alteracion)}
+              title="Documentos marcados como posible alteración. Es solo un aviso interno: nada se rechaza solo, lo revisa una persona."
+            >
+              <FileWarning size={14} aria-hidden />
+              Posible alteración
             </button>
             <div className="mx-segmento" role="group" aria-label="Agrupar">
               <button
