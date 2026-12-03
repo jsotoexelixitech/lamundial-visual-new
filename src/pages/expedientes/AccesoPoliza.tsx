@@ -1,0 +1,159 @@
+import React, { useState } from 'react';
+import { ArrowLeft, FileSearch, Loader2 } from 'lucide-react';
+import {
+  accederConPolizaOPlaca,
+  isExpedientesError,
+  TIPOS_DOCUMENTO_ACCESO,
+  type TipoDocumentoAcceso,
+} from '@/lib/expedientes-api';
+
+function mensajeDe(err: unknown): string {
+  if (isExpedientesError(err)) {
+    if (err.kind === 'red') return 'No hay conexión. Revise su conexión a internet e intente de nuevo.';
+    if (err.kind === 'apagado') return 'Por ahora no podemos atenderle por aquí. Intente de nuevo más tarde.';
+    if (err.kind === 'validacion' && err.message) return err.message;
+  }
+  return 'No pudimos completar la solicitud. Intente de nuevo en unos minutos.';
+}
+
+/**
+ * Ingreso sin código al correo: documento de identidad + número de póliza o placa del vehículo.
+ * Al coincidir, `onAcceso` recibe el token del mismo enlace temporal que entrega el código.
+ */
+export function AccesoPoliza({ onAcceso, onVolver }: { onAcceso: (token: string) => void; onVolver: () => void }) {
+  const [tipoDoc, setTipoDoc] = useState<TipoDocumentoAcceso>('V');
+  const [documento, setDocumento] = useState('');
+  const [poliza, setPoliza] = useState('');
+  const [placa, setPlaca] = useState('');
+  const [enviando, setEnviando] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const docLimpio = documento.replace(/\D/g, '');
+  const docValido = /^\d{5,12}$/.test(docLimpio);
+
+  const entrar = async () => {
+    if (!docValido) {
+      setError('Indique su número de documento, solo números (entre 5 y 12 dígitos).');
+      return;
+    }
+    if (!poliza.trim() && !placa.trim()) {
+      setError('Indique el número de póliza o la placa del vehículo.');
+      return;
+    }
+    setEnviando(true);
+    setError(null);
+    try {
+      const r = await accederConPolizaOPlaca({
+        tipoDoc,
+        numeroDoc: docLimpio,
+        poliza: poliza.trim() || undefined,
+        placa: placa.trim() || undefined,
+      });
+      onAcceso(r.token);
+    } catch (err) {
+      setError(mensajeDe(err));
+    } finally {
+      setEnviando(false);
+    }
+  };
+
+  return (
+    <form
+      className="mxp-acceso mxp-entra"
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault();
+        void entrar();
+      }}
+    >
+      <span className="mxp-error-icono" aria-hidden>
+        <FileSearch size={30} />
+      </span>
+      <h1 className="mxp-error-titulo">Ingrese con su póliza o placa</h1>
+      <p className="mxp-error-texto">
+        Indique su documento de identidad y el número de su póliza. Si es un seguro de vehículo, también puede usar la
+        placa. Los datos deben coincidir con los de su póliza.
+      </p>
+
+      <div className="mxp-acceso-campos">
+        <label className="mx-field mxp-acceso-tipo">
+          <span>Tipo</span>
+          <select
+            className="mx-input mxp-acceso-input"
+            value={tipoDoc}
+            onChange={(e) => setTipoDoc(e.target.value as TipoDocumentoAcceso)}
+            aria-label="Tipo de documento"
+          >
+            {TIPOS_DOCUMENTO_ACCESO.map((t) => (
+              <option key={t.valor} value={t.valor}>
+                {t.etiqueta}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="mx-field mxp-acceso-num">
+          <span>Número de documento</span>
+          <input
+            className="mx-input mxp-acceso-input"
+            inputMode="numeric"
+            autoComplete="off"
+            maxLength={15}
+            placeholder="Ej.: 12345678"
+            value={documento}
+            onChange={(e) => {
+              setDocumento(e.target.value.replace(/[^\d.\s-]/g, ''));
+              setError(null);
+            }}
+          />
+        </label>
+      </div>
+
+      <label className="mx-field">
+        <span>Número de póliza</span>
+        <input
+          className="mx-input mxp-acceso-input"
+          autoComplete="off"
+          maxLength={40}
+          placeholder="Ej.: 18-1-0000123456"
+          value={poliza}
+          onChange={(e) => {
+            setPoliza(e.target.value);
+            setError(null);
+          }}
+        />
+      </label>
+      <label className="mx-field">
+        <span>o placa del vehículo</span>
+        <input
+          className="mx-input mxp-acceso-input"
+          autoComplete="off"
+          maxLength={12}
+          placeholder="Ej.: AB123CD"
+          value={placa}
+          onChange={(e) => {
+            setPlaca(e.target.value.toUpperCase());
+            setError(null);
+          }}
+        />
+      </label>
+
+      {error && (
+        <p className="mxp-acceso-error" role="alert">
+          {error}
+        </p>
+      )}
+
+      <button type="submit" className="mx-btn mx-btn--primary mxp-btn-grande mxp-acceso-btn" disabled={enviando}>
+        {enviando ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <FileSearch size={16} aria-hidden />}
+        Ingresar
+      </button>
+      <div className="mxp-acceso-acciones">
+        <button type="button" className="mx-btn mx-btn--ghost mxp-acceso-sec" disabled={enviando} onClick={onVolver}>
+          <ArrowLeft size={15} aria-hidden />
+          Prefiero recibir un código por correo
+        </button>
+      </div>
+      <p className="mxp-acceso-nota">Si no logra ingresar, comuníquese con su asesor de seguros.</p>
+    </form>
+  );
+}
