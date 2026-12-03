@@ -1789,3 +1789,40 @@ export function validarArchivo(file: File): string | null {
   }
   return null;
 }
+
+/** ¿Está encendido el acceso sin código (cédula/RIF + póliza o placa)? Ante cualquier fallo: no. */
+export async function accesoPolizaDisponible(): Promise<boolean> {
+  try {
+    const { data } = await apiPublica.get(`${BASE}/publico/acceso-poliza/estado`);
+    const r = (unwrap<Record<string, unknown>>(data) ?? {}) as Record<string, unknown>;
+    return r.habilitado === true;
+  } catch {
+    return false;
+  }
+}
+
+export interface AccesoPolizaRespuesta {
+  token: string;
+  expiraEn: string | null;
+  polizas: string[];
+  pendientes: string[];
+}
+
+/** Cédula/RIF + póliza o placa → token del enlace temporal (la página sigue en `/expediente?t=…`). */
+export async function accederConPolizaOPlaca(datos: {
+  tipoDoc: TipoDocumentoAcceso;
+  numeroDoc: string;
+  poliza?: string;
+  placa?: string;
+}): Promise<AccesoPolizaRespuesta> {
+  try {
+    const { data } = await apiPublica.post(`${BASE}/publico/acceso-poliza`, datos);
+    const r = (unwrap<Record<string, unknown>>(data) ?? {}) as Record<string, unknown>;
+    const token = texto(r.token);
+    if (!token) throw new ExpedientesError('servidor', MENSAJES.servidor);
+    const lista = (v: unknown) => (Array.isArray(v) ? v.map((x) => String(x)) : []);
+    return { token, expiraEn: texto(r.expiraEn), polizas: lista(r.polizas), pendientes: lista(r.pendientes) };
+  } catch (err) {
+    throw errorAcceso(err);
+  }
+}
