@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
-import { ArrowLeft, FileSearch, Loader2 } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { FileSearch, Loader2 } from 'lucide-react';
 import {
   accederConPolizaOPlaca,
+  accesoPolizaDisponible,
   isExpedientesError,
   TIPOS_DOCUMENTO_ACCESO,
   type TipoDocumentoAcceso,
@@ -20,7 +21,7 @@ function mensajeDe(err: unknown): string {
  * Ingreso sin código al correo: documento de identidad + número de póliza o placa del vehículo.
  * Al coincidir, `onAcceso` recibe el token del mismo enlace temporal que entrega el código.
  */
-export function AccesoPoliza({ onAcceso, onVolver }: { onAcceso: (token: string) => void; onVolver: () => void }) {
+export function AccesoPoliza({ onAcceso }: { onAcceso: (token: string) => void }) {
   const [tipoDoc, setTipoDoc] = useState<TipoDocumentoAcceso>('V');
   const [documento, setDocumento] = useState('');
   const [poliza, setPoliza] = useState('');
@@ -147,13 +148,38 @@ export function AccesoPoliza({ onAcceso, onVolver }: { onAcceso: (token: string)
         {enviando ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <FileSearch size={16} aria-hidden />}
         Ingresar
       </button>
-      <div className="mxp-acceso-acciones">
-        <button type="button" className="mx-btn mx-btn--ghost mxp-acceso-sec" disabled={enviando} onClick={onVolver}>
-          <ArrowLeft size={15} aria-hidden />
-          Prefiero recibir un código por correo
-        </button>
-      </div>
       <p className="mxp-acceso-nota">Si no logra ingresar, comuníquese con su asesor de seguros.</p>
     </form>
   );
+}
+
+/** Página /expediente/poliza: solo muestra el formulario si el backend lo tiene encendido. */
+export function AccesoPolizaGuardado({ onAcceso }: { onAcceso: (token: string) => void }) {
+  const [estado, setEstado] = useState<'cargando' | 'si' | 'no'>('cargando');
+  useEffect(() => {
+    let vivo = true;
+    void accesoPolizaDisponible().then((ok) => {
+      if (vivo) setEstado(ok ? 'si' : 'no');
+    });
+    return () => {
+      vivo = false;
+    };
+  }, []);
+  if (estado === 'cargando') {
+    return (
+      <div className="mxp-acceso mxp-entra" role="status">
+        <Loader2 size={22} className="animate-spin" aria-hidden />
+      </div>
+    );
+  }
+  if (estado === 'no') {
+    return (
+      <div className="mxp-acceso mxp-entra">
+        <p className="mxp-error-texto">
+          Este acceso no está disponible por ahora. Comuníquese con su asesor de seguros.
+        </p>
+      </div>
+    );
+  }
+  return <AccesoPoliza onAcceso={onAcceso} />;
 }
