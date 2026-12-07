@@ -33,18 +33,18 @@ Leyenda de la columna «Dónde quedó»: **igual** = sin cambios de lugar ni de 
 | 18 | Botón «Actualizar» (recarga resumen, pestañas y detalle por `recargaKey`) | igual |
 | 19 | Descripción de la pestaña activa (`DescripcionPestana`) | igual |
 
-## 3. Resumen del encabezado (todas las pestañas)
+## 3. Resumen (todas las pestañas) — franja clara bajo las pestañas desde el 7-dic
 
 | # | Función actual | Dónde quedó |
 |---|---|---|
-| 20 | Barra de avance «Expedientes completos X de Y · N %» | igual (encabezado) |
-| 21 | Total = Completos + Incompletos, con «?» y «De ellos N validados por IA» | igual |
-| 22 | Desglose «Por qué siguen incompletas» (con errores, datos cambiados, no se pudo leer, por validar, analizando, faltan documentos…), línea de suma | igual |
-| 23 | Pendientes de pago (aparte del estado documental) | igual |
-| 24 | Cuadre con Nexus y nota «Cifras en pólizas» | igual |
-| 25 | «Ver todo el resumen / Ver menos» en móvil | igual |
-| 26 | Cifras animadas (conteo) y barra con carga; sin animación con `prefers-reduced-motion` | igual |
-| 27 | Cargando del resumen (`CargandoMonitor`) | igual |
+| 20 | Barra de avance «Expedientes completos X de Y · N %» | mejorado: «61 de 312 expedientes completos · 19 %» y una sola barra repartida por motivo |
+| 21 | Total = Completos + Incompletos, con «?» y «De ellos N validados por IA» | pie de la franja («312 pólizas = 61 completas + 251 incompletas») y «N por IA» junto a Completos |
+| 22 | Desglose «Por qué siguen incompletas» (con errores, datos cambiados, no se pudo leer, por validar, analizando, faltan documentos…), línea de suma | leyenda de la barra con cifra y «?» por motivo; clic abre Incompletos (con filtro en errores y datos cambiados); nota «cada incompleta cuenta una sola vez» |
+| 23 | Pendientes de pago (aparte del estado documental) | arriba a la derecha de la franja («Pago, aparte: N pendientes de pago») |
+| 24 | Cuadre con Nexus y nota «Cifras en pólizas» | pie de la franja |
+| 25 | «Ver todo el resumen / Ver menos» en móvil | ya no hace falta: en móvil la leyenda es una lista de una columna con todas las cifras |
+| 26 | Cifras animadas (conteo) y barra con carga; sin animación con `prefers-reduced-motion` | igual (conteo en la cifra grande; la barra crece al cargar) |
+| 27 | Cargando del resumen (`CargandoMonitor`) | igual, dentro de la franja |
 | 28 | **Qué atender hoy**: tarjetas con las categorías urgentes (con errores, datos cambiados, documento sobrescrito, no se pudo leer) y acceso directo a la bandeja ya filtrada | nuevo: `AtencionHoy.tsx`, arriba de Indicadores e Incompletos |
 
 ## 4. Bandeja (Incompletos y Completos) — `BandejaExpedientes.tsx`
@@ -130,7 +130,9 @@ Leyenda de la columna «Dónde quedó»: **igual** = sin cambios de lugar ni de 
 
 ## Notas del rediseño
 
-- «Qué atender hoy» y los contadores de las pestañas usan `obtenerIndicadores({})` (el mismo endpoint del resumen del encabezado, sin filtros); la página hace una consulta adicional por carga/«Actualizar». El contrato de `expedientes-api.ts` no cambia.
+- 7-dic: encabezado claro y compacto (sin la banda oscura), pestañas fijas arriba con subrayado, resumen en una franja y glosario «¿Cómo leer este monitor?» plegado por defecto (se recuerda si el usuario lo abre).
+- El resumen, «Qué atender hoy» y los contadores de las pestañas usan una sola llamada `obtenerIndicadores({})` de la página: se quitó la consulta extra que hacía el resumen.
+- «Qué atender hoy» muestra lo que trae la lista al hacer clic (pólizas con algún documento en esa situación); la barra cuenta cada incompleta una sola vez, en su primer motivo. Por eso las cifras pueden diferir (p. ej. 146 vs 140) y una línea lo aclara. El contrato de `expedientes-api.ts` no cambia.
 - Los contadores de los chips de la bandeja (con errores, datos cambiados, sobrescrito, archivo cambiado) son las cifras globales de Indicadores: informan el volumen total, no el resultado del filtro en curso (ese va en la frase «N expedientes incompletos · …»).
 - Los atajos de «Qué atender hoy» aplican el filtro dentro de la bandeja (estado interno); no se añadió ningún parámetro de URL.
 - El anterior / siguiente del detalle recorre la página de resultados que se ve (bandeja o histórico), no todas las páginas.

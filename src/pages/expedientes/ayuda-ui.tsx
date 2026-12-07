@@ -150,13 +150,14 @@ const CLAVE_PLEGADO = 'mx-ayuda-glosario-plegado';
 
 function leerPlegado(): boolean {
   try {
-    return window.localStorage.getItem(CLAVE_PLEGADO) === '1';
+    // Plegado por defecto: solo se abre si el usuario lo dejó abierto.
+    return window.localStorage.getItem(CLAVE_PLEGADO) !== '0';
   } catch {
-    return false;
+    return true;
   }
 }
 
-/** «¿Cómo leer este monitor?»: glosario de estados y pasos. Abierto la primera vez. */
+/** «¿Cómo leer este monitor?»: glosario de estados y pasos. Plegado por defecto. */
 export function PanelComoLeer() {
   const [abierto, setAbierto] = useState(() => !leerPlegado());
   const cuerpoId = useId();

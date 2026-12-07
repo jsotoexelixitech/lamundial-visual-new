@@ -1,30 +1,20 @@
-import { useEffect, useId, useState, type ReactNode } from 'react';
-import { ChevronDown, ChevronUp } from 'lucide-react';
-import {
-  obtenerIndicadores,
-  type CategoriaIncompleto,
-  type FiltrosIndicadores,
-  type Indicadores,
-} from '@/lib/expedientes-api';
-import { categoriasVisibles, lineaSumaIncompletos, numero } from './expedientes-format';
+import type { CSSProperties } from 'react';
+import type { CategoriaIncompleto, Indicadores } from '@/lib/expedientes-api';
+import { categoriasVisibles, numero } from './expedientes-format';
 import { AyudaInfo } from './ayuda-ui';
 import { CargandoMonitor, NumeroAnimado, useMontado } from './kpi-anim';
+import type { SolicitudFiltro } from './BandejaExpedientes';
 
-/** Relleno de la barra de avance: crece desde 0 al montar y se reacomoda con suavidad. */
-function BarraProgreso({ pct }: { pct: number }) {
-  const listo = useMontado(150);
-  return <div style={{ width: listo ? `${pct}%` : '0%' }} />;
-}
+type FiltroBandeja = SolicitudFiltro['filtro'] | null;
 
-/** Sobre la banda oscura solo se pinta lo que pide atención, y solo si la cifra es mayor que cero. */
-const TONO_BANDA: Partial<Record<CategoriaIncompleto, 'rojo' | 'violeta'>> = {
-  conErrores: 'rojo',
-  datosCambiados: 'violeta',
+/** Motivo → filtro de la bandeja de Incompletos (los demás abren Incompletos sin filtro). */
+const FILTRO_MOTIVO: Partial<Record<CategoriaIncompleto, SolicitudFiltro['filtro']>> = {
+  conErrores: 'conErrores',
+  datosCambiados: 'datosModificados',
 };
 
 /** Hacia abajo: nunca 100 % si falta alguna póliza. */
-const pctCompletos = (d: Indicadores) =>
-  d.total > 0 ? Math.floor((d.completos / d.total) * 100) : 0;
+const pctCompletos = (d: Indicadores) => (d.total > 0 ? Math.floor((d.completos / d.total) * 100) : 0);
 
 const plural = (n: number, uno: string, varios: string) => (n === 1 ? uno : varios);
 
@@ -53,255 +43,170 @@ function textoCuadre(d: Indicadores): string | null {
   }
   const resto = d.emisionesNexus - d.total - descartadas;
   if (resto > 0) {
-    partes.push(
-      `${numero(resto)} ${plural(resto, 'queda', 'quedan')} fuera por el alcance configurado o por conciliar.`,
-    );
+    partes.push(`${numero(resto)} ${plural(resto, 'queda', 'quedan')} fuera por el alcance configurado o por conciliar.`);
   }
   return partes.join(' ');
 }
 
-/** Una cifra con su descripción siempre visible. */
-function Cifra({
-  label,
-  valor,
-  desc,
-  ayuda,
-  className = '',
-  indice = 0,
-  children,
-}: {
+interface Tramo {
+  clave: string;
   label: string;
-  valor: number | null;
-  desc: string;
-  /** Clave del «?» con la explicación ampliada. */
-  ayuda?: string;
-  className?: string;
-  /** Posición en la fila: escalona la entrada y el conteo. */
-  indice?: number;
-  children?: ReactNode;
-}) {
-  return (
-    <dl className={`mx-resumen-item ${className}`} style={{ ['--i' as string]: indice }}>
-      <dt>
-        {label}
-        {ayuda && <AyudaInfo id={ayuda} oscuro />}
-      </dt>
-      <dd className="mx-num">{valor === null ? '…' : <NumeroAnimado valor={valor} retraso={indice * 70} />}</dd>
-      <dd className="mx-resumen-desc">{desc}</dd>
-      {children}
-    </dl>
-  );
+  n: number;
+  ayuda: string;
+  /** Qué abre el clic: la pestaña Completos o Incompletos (con filtro si lo hay). */
+  ir: () => void;
+  sub?: string;
 }
 
 /**
- * Resumen compacto del encabezado, visible en todas las pestañas. Se lee como una suma:
- * Total = Completos + Incompletos, y los incompletos por motivo (cada póliza en uno solo, según
- * el desglose de Nexus). El pago va aparte: es otra dimensión y no suma con lo documental.
- * Respeta los filtros globales (fecha y área) si la página los pasa; sin filtros es el acumulado
- * de las áreas en alcance. Si Nexus no responde, no se muestra (cada pestaña informa el error).
- * En el móvil se ven la suma principal y la línea de motivos; «Ver todo el resumen» abre las
- * tarjetas de cada motivo y el pago.
+ * Resumen del monitor en una sola franja, visible en todas las pestañas: avance (completos de
+ * total), una barra por motivo y su leyenda. Se lee como una suma: Total = Completos + Incompletos,
+ * y cada póliza incompleta cuenta una sola vez, en el primer motivo que aplica (desglose de Nexus).
+ * El pago va aparte: es otra dimensión y no suma con lo documental. Usa las mismas cifras que ya
+ * cargó la página (sin otra consulta a Nexus). Clic en un motivo: abre Incompletos.
  */
 export function ResumenExpedientes({
-  recargaKey,
-  filtros = {},
+  datos,
+  cargando,
+  onIrCompletos,
+  onIrIncompletos,
 }: {
-  recargaKey: number;
-  filtros?: FiltrosIndicadores;
+  datos: Indicadores | null;
+  cargando: boolean;
+  onIrCompletos: () => void;
+  onIrIncompletos: (filtro: FiltroBandeja) => void;
 }) {
-  const [datos, setDatos] = useState<Indicadores | null>(null);
-  const [fallo, setFallo] = useState(false);
-  const [abierto, setAbierto] = useState(false);
-  const gridId = useId();
-  const pagoId = useId();
-  const { area, desde, hasta } = filtros;
-  // Cargando = la última respuesta no corresponde a los filtros/recarga actuales.
-  const clave = `${area ?? ''}|${desde ?? ''}|${hasta ?? ''}|${recargaKey}`;
-  const [listo, setListo] = useState<string | null>(null);
-  const cargando = listo !== clave;
+  const listo = useMontado(120);
 
-  useEffect(() => {
-    let vigente = true;
-    obtenerIndicadores({ area, desde, hasta })
-      .then((d) => {
-        if (!vigente) return;
-        setDatos(d);
-        setFallo(false);
-      })
-      .catch(() => {
-        if (vigente) setFallo(true);
-      })
-      .finally(() => {
-        if (vigente) setListo(clave);
-      });
-    return () => {
-      vigente = false;
-    };
-  }, [area, desde, hasta, clave]);
-
-  if (fallo && !datos) return null;
-  // Primera carga: barra de progreso en la cabecera oscura (nunca vuelve a 0 mientras espera).
   if (!datos) {
-    return (
-      <section className="mx-resumen" aria-label="Resumen de expedientes" aria-busy>
-        <CargandoMonitor texto="Cargando el resumen de expedientes" oscuro />
+    return cargando ? (
+      <section className="mx-rb" aria-label="Resumen de expedientes" aria-busy>
+        <CargandoMonitor texto="Cargando el resumen de expedientes" />
       </section>
-    );
+    ) : null;
   }
 
-  const filtrado = !!(area || desde || hasta);
-  // Las emisiones de Nexus no tienen área: el cuadre solo se muestra sin filtro de área.
-  const cuadre = datos && !area ? textoCuadre(datos) : null;
-  const valor = (k: 'total' | 'completos' | 'incompletos' | 'pendientesPago') =>
-    datos ? datos[k] : null;
-  // Mientras carga se muestran los motivos de siempre; si Nexus aún no manda el desglose, no.
-  const desglose = datos ? datos.desglose : null;
-  const verDesglose = !datos || !!desglose;
-  const categorias = categoriasVisibles(desglose, datos?.validacion);
-  // «Validados por IA» es parte de los completos (en validación manual, solo si hay alguno).
-  const verIa = !!datos && (datos.validacion !== 'manual' || datos.validadosIa > 0);
-  const atenuado = cargando && datos ? 'is-cargando' : '';
-  const incompletos = datos?.incompletos ?? 0;
+  const pct = pctCompletos(datos);
+  const verIa = datos.validacion !== 'manual' || datos.validadosIa > 0;
+  const desglose = datos.desglose;
+  const cuadre = textoCuadre(datos);
 
-  return (
-    <section
-      className={`mx-resumen ${abierto ? 'is-abierto' : ''}`}
-      aria-label="Resumen de expedientes"
-      aria-busy={cargando}
-    >
-      {datos && (
-        <div className={`mx-resumen-avance ${atenuado}`}>
-          <div className="mx-resumen-avance-fila">
-            <span>
-              Expedientes completos:{' '}
-              <strong className="mx-num">
-                {numero(datos.completos)} de {numero(datos.total)}
-              </strong>
-            </span>
-            <span className="mx-num">
-              {pctCompletos(datos)} %<AyudaInfo id="resumen.avance" oscuro />
-            </span>
-          </div>
-          <div
-            className="mx-bar"
-            role="progressbar"
-            aria-valuenow={pctCompletos(datos)}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-label="Porcentaje de pólizas con expediente completo"
-          >
-            <BarraProgreso pct={pctCompletos(datos)} />
-          </div>
-        </div>
-      )}
+  const completos: Tramo = {
+    clave: 'completos',
+    label: 'Completos',
+    n: datos.completos,
+    ayuda: 'resumen.completos',
+    ir: onIrCompletos,
+    sub: verIa && datos.completos > 0 ? `${numero(datos.validadosIa)} por IA` : undefined,
+  };
+  // Sin desglose (Nexus anterior) los incompletos van en un solo tramo.
+  const motivos: Tramo[] = desglose
+    ? categoriasVisibles(desglose, datos.validacion).map((c) => ({
+        clave: c.key,
+        label: c.label,
+        n: desglose[c.key],
+        ayuda: `cat.${c.key}`,
+        ir: () => onIrIncompletos(FILTRO_MOTIVO[c.key] ?? null),
+      }))
+    : [
+        {
+          clave: 'incompletos',
+          label: 'Incompletos',
+          n: datos.incompletos,
+          ayuda: 'resumen.incompletos',
+          ir: () => onIrIncompletos(null),
+        },
+      ];
+  const tramos = [completos, ...motivos];
+  const descBarra = `${numero(datos.completos)} de ${numero(datos.total)} completos. ${motivos
+    .filter((m) => m.n > 0)
+    .map((m) => `${m.label}: ${numero(m.n)}`)
+    .join('. ')}.`;
 
-      <div className={`mx-resumen-cuerpo ${atenuado}`}>
-        {/* Total = Completos + Incompletos */}
-        <div className="mx-resumen-ecuacion">
-          <Cifra
-            label="Total"
-            valor={valor('total')}
-            desc="Pólizas emitidas por el Marketplace que pasaron por el OCR."
-            className="mx-resumen-ec-total"
-            ayuda="resumen.total"
-            indice={0}
-          />
-          <span className="mx-resumen-op mx-resumen-ec-igual">=</span>
-          <Cifra
-            label="Completos"
-            valor={valor('completos')}
-            desc="Todos los documentos requeridos están validados."
-            className="mx-resumen-ec-comp"
-            ayuda="resumen.completos"
-            indice={1}
-          >
-            {datos && verIa && (
-              <dd className="mx-resumen-sub">
-                De ellos, <span className="mx-num">{numero(datos.validadosIa)}</span>{' '}
-                {plural(datos.validadosIa, 'validado', 'validados')} por IA.
-              </dd>
-            )}
-          </Cifra>
-          <span className="mx-resumen-op mx-resumen-ec-mas">+</span>
-          <Cifra
-            label="Incompletos"
-            valor={valor('incompletos')}
-            desc="Les falta al menos un documento por recibir, validar o corregir."
-            className={`mx-resumen-ec-incomp ${incompletos > 0 ? 'is-ambar' : ''}`}
-            ayuda="resumen.incompletos"
-            indice={2}
-          />
-        </div>
-
-        {/* Incompletos = suma de los motivos (cada póliza en uno solo) */}
-        {verDesglose && (
-          <div className="mx-resumen-desglose">
-            <p className="mx-resumen-grupo-tit">
-              {datos
-                ? `Por qué siguen incompletas las ${numero(incompletos)} pólizas`
-                : 'Por qué siguen incompletas'}
-              <span className="mx-resumen-grupo-nota">
-                Cada póliza cuenta una sola vez, en el primer motivo que aplica.
-              </span>
-            </p>
-            <div id={gridId} className="mx-resumen-grid">
-              {categorias.map(({ key, label, desc }, n) => {
-                const v = desglose ? desglose[key] : null;
-                const tono = TONO_BANDA[key];
-                return (
-                  <Cifra
-                    key={key}
-                    label={label}
-                    valor={v}
-                    desc={desc}
-                    ayuda={`cat.${key}`}
-                    className={`mx-resumen-item--extra ${tono && v ? `is-${tono}` : ''}`}
-                    indice={3 + n}
-                  />
-                );
-              })}
-            </div>
-            {datos && desglose && (
-              <p className="mx-resumen-suma mx-num">
-                {lineaSumaIncompletos(datos.incompletos, desglose, datos.validacion)}
-              </p>
-            )}
-          </div>
-        )}
-
-        {/* Pago: otra dimensión, no suma con el estado documental */}
-        <div id={pagoId} className="mx-resumen-pago">
-          <p className="mx-resumen-grupo-tit">Pago, aparte del estado documental</p>
-          <Cifra
-            label="Pendientes de pago"
-            valor={valor('pendientesPago')}
-            desc="Emitidas como pendientes de cobro. No suma con lo demás: una póliza completa o incompleta puede estar pendiente de pago."
-            ayuda="resumen.pendientesPago"
-            indice={4}
-          />
-        </div>
-      </div>
-
-      <div className="mx-resumen-pie">
-        <p className={cuadre ? 'mx-resumen-cuadre' : 'mx-resumen-nota'}>
-          Cifras en pólizas.{' '}
-          {cuadre
-            ? `${filtrado ? 'En las fechas elegidas: ' : ''}${cuadre}`
-            : filtrado
-              ? 'Según los filtros de fecha y área.'
-              : 'Acumulado de las pólizas en el monitor.'}
-        </p>
+  const item = (t: Tramo) => (
+    <li key={t.clave} className={`mx-rb-item ${t.n === 0 ? 'is-cero' : ''}`}>
+      {t.n > 0 ? (
         <button
           type="button"
-          className="mx-resumen-mas"
-          aria-expanded={abierto}
-          aria-controls={verDesglose ? `${gridId} ${pagoId}` : pagoId}
-          onClick={() => setAbierto((a) => !a)}
+          className="mx-rb-btn"
+          onClick={t.ir}
+          title={t.clave === 'completos' ? 'Abrir Completos' : 'Abrir en Incompletos'}
         >
-          {abierto ? 'Ver menos' : 'Ver todo el resumen'}
-          {abierto ? <ChevronUp size={14} aria-hidden /> : <ChevronDown size={14} aria-hidden />}
+          <span className={`mx-rb-punto mx-rb--${t.clave}`} aria-hidden />
+          <span className="mx-rb-label">{t.label}</span>
+          <strong className="mx-num">{numero(t.n)}</strong>
+          {t.sub && <span className="mx-rb-sub">{t.sub}</span>}
         </button>
+      ) : (
+        <span className="mx-rb-btn">
+          <span className={`mx-rb-punto mx-rb--${t.clave}`} aria-hidden />
+          <span className="mx-rb-label">{t.label}</span>
+          <strong className="mx-num">0</strong>
+        </span>
+      )}
+      <AyudaInfo id={t.ayuda} />
+    </li>
+  );
+
+  return (
+    <section className={`mx-rb ${cargando ? 'is-cargando' : ''}`} aria-label="Resumen de expedientes" aria-busy={cargando}>
+      <div className="mx-rb-cab">
+        <p className="mx-rb-avance">
+          <strong className="mx-rb-grande mx-num">
+            <NumeroAnimado valor={datos.completos} />
+          </strong>
+          <span>
+            de <strong className="mx-num">{numero(datos.total)}</strong> expedientes completos
+          </span>
+          <span className="mx-rb-pct mx-num">{pct} %</span>
+          <AyudaInfo id="resumen.avance" />
+        </p>
+        <p className="mx-rb-pago">
+          <span>Pago, aparte:</span>
+          <strong className="mx-num">{numero(datos.pendientesPago)}</strong>
+          <span>{plural(datos.pendientesPago, 'pendiente de pago', 'pendientes de pago')}</span>
+          <AyudaInfo id="resumen.pendientesPago" />
+        </p>
       </div>
+
+      <div className="mx-rb-barra" role="img" aria-label={descBarra}>
+        {tramos.map((t) =>
+          t.n > 0 ? (
+            <span
+              key={t.clave}
+              className={`mx-rb-seg mx-rb--${t.clave}`}
+              style={{ flexGrow: listo ? t.n : 0 } as CSSProperties}
+              title={`${t.label}: ${numero(t.n)}`}
+            />
+          ) : null,
+        )}
+        <span className="mx-rb-seg mx-rb-relleno" style={{ flexGrow: listo ? 0 : 1 }} />
+      </div>
+
+      <div className="mx-rb-leyenda">
+        <ul className="mx-rb-grupo">{item(completos)}</ul>
+        <span className="mx-rb-sep" aria-hidden />
+        <div className="mx-rb-incomp">
+          <p className="mx-rb-grupo-tit">
+            <span>
+              Incompletos <strong className="mx-num">{numero(datos.incompletos)}</strong>
+            </span>
+            <AyudaInfo id="resumen.incompletos" />
+            {desglose && <span className="mx-rb-grupo-nota">por motivo</span>}
+          </p>
+          <ul className="mx-rb-grupo">{motivos.map(item)}</ul>
+        </div>
+      </div>
+
+      <p className="mx-rb-pie">
+        <span className="mx-num">
+          {numero(datos.total)} {plural(datos.total, 'póliza', 'pólizas')} = {numero(datos.completos)} completas +{' '}
+          {numero(datos.incompletos)} incompletas
+        </span>
+        <AyudaInfo id="resumen.total" />
+        {desglose && <span>· Cada incompleta cuenta una sola vez, en su primer motivo.</span>}
+        {cuadre && <span className="mx-rb-cuadre">{cuadre}</span>}
+      </p>
     </section>
   );
 }
