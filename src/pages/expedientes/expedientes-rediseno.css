@@ -1,0 +1,388 @@
+/* ═══════════════════════════════════════════════════
+   Monitor de expedientes — rediseño (solo presentación)
+   Aditivo: usa los tokens --mx-* de expedientes.css y no redefine colores.
+   No toca .mx-pub (página pública del cliente).
+   ═══════════════════════════════════════════════════ */
+
+/* ── Contador en las pestañas ── */
+.mx-tab-n {
+  min-width: 1.4rem;
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  color: inherit;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1.4rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.mx-tab[aria-selected='true'] .mx-tab-n {
+  background: var(--mx-navy);
+  color: #fff;
+}
+
+/* ── Qué atender hoy ── */
+.mx-hoy {
+  margin-bottom: 1rem;
+  padding: 0.9rem 1rem 1rem;
+  background: var(--mx-surface);
+  border: 1px solid var(--mx-line);
+  border-radius: 1rem;
+  box-shadow: 0 1px 2px rgba(9, 17, 51, 0.05);
+}
+
+.mx-hoy.is-cargando {
+  opacity: 0.7;
+}
+
+.mx-hoy-cab {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.65rem;
+}
+
+.mx-hoy-tit {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--mx-navy);
+}
+
+.mx-hoy > .mx-hoy-tit {
+  margin-bottom: 0.65rem;
+}
+
+.mx-hoy-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 0.65rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mx-hoy-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  width: 100%;
+  min-height: var(--mx-touch);
+  padding: 0.75rem 0.8rem;
+  border: 1px solid var(--mx-gris-bd);
+  border-radius: 0.8rem;
+  background: var(--mx-gris-bg);
+  color: var(--mx-ink);
+  text-align: left;
+  cursor: pointer;
+  transition: box-shadow 0.15s ease, transform 0.15s ease;
+}
+
+.mx-hoy-card:hover {
+  box-shadow: 0 4px 14px rgba(9, 17, 51, 0.12);
+  transform: translateY(-1px);
+}
+
+.mx-hoy-card:focus-visible {
+  outline: 2px solid var(--mx-blue);
+  outline-offset: 2px;
+}
+
+.mx-hoy-card--rojo {
+  background: var(--mx-rojo-bg);
+  border-color: var(--mx-rojo-bd);
+  color: var(--mx-rojo-fg);
+}
+
+.mx-hoy-card--violeta {
+  background: var(--mx-violeta-bg);
+  border-color: var(--mx-violeta-bd);
+  color: var(--mx-violeta-fg);
+}
+
+.mx-hoy-card--azul {
+  background: var(--mx-azul-bg);
+  border-color: var(--mx-azul-bd);
+  color: var(--mx-azul-fg);
+}
+
+.mx-hoy-icono {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 2.2rem;
+  height: 2.2rem;
+  border-radius: 0.6rem;
+  background: rgba(255, 255, 255, 0.75);
+}
+
+.mx-hoy-cuerpo {
+  display: grid;
+  gap: 0.1rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.mx-hoy-n {
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.mx-hoy-nombre {
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.mx-hoy-texto {
+  font-size: 0.74rem;
+  line-height: 1.35;
+  color: var(--mx-ink);
+  opacity: 0.85;
+}
+
+.mx-hoy-chev {
+  align-self: center;
+  flex-shrink: 0;
+}
+
+.mx-hoy-ok {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--mx-verde-bd);
+  border-radius: 0.8rem;
+  background: var(--mx-verde-bg);
+  color: var(--mx-verde-fg);
+  font-size: 0.82rem;
+}
+
+.mx-hoy-ok svg {
+  flex-shrink: 0;
+  margin-top: 0.1rem;
+}
+
+.mx-hoy-esq {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.9rem;
+  border: 1px solid var(--mx-line);
+  border-radius: 0.8rem;
+  background: var(--mx-soft);
+}
+
+/* ── Bandeja: resultado en palabras, chips de filtro y densidad ── */
+.mx-resultado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.9rem;
+  padding: 0.6rem 1rem;
+  border-top: 1px solid var(--mx-line-soft);
+}
+
+.mx-resultado-frase {
+  flex: 1 1 18rem;
+  margin: 0;
+  min-width: 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--mx-navy);
+  overflow-wrap: anywhere;
+}
+
+.mx-chips-filtro {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  flex-basis: 100%;
+  order: 3;
+}
+
+.mx-chip-filtro {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 2rem;
+  padding: 0 0.6rem;
+  border: 1px solid var(--mx-azul-bd);
+  border-radius: 999px;
+  background: var(--mx-azul-bg);
+  color: var(--mx-azul-fg);
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mx-chip-filtro:hover {
+  background: #dbe8fa;
+}
+
+.mx-chip-filtro:focus-visible,
+.mx-densidad button:focus-visible {
+  outline: 2px solid var(--mx-blue);
+  outline-offset: 2px;
+}
+
+.mx-toggle-n {
+  min-width: 1.3rem;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  background: rgba(9, 17, 51, 0.08);
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1.3rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.mx-toggle[aria-pressed='true'] .mx-toggle-n {
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.mx-densidad {
+  display: none;
+  gap: 0.15rem;
+  padding: 0.15rem;
+  border: 1px solid var(--mx-line);
+  border-radius: 0.6rem;
+  background: var(--mx-soft);
+}
+
+.mx-densidad button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-height: 2rem;
+  padding: 0 0.6rem;
+  border-radius: 0.45rem;
+  color: var(--mx-muted);
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+
+.mx-densidad button[aria-pressed='true'] {
+  background: var(--mx-surface);
+  color: var(--mx-navy);
+  box-shadow: 0 1px 2px rgba(9, 17, 51, 0.12);
+}
+
+/* La densidad solo aplica a la tabla (escritorio). */
+@media (min-width: 1024px) {
+  .mx-densidad {
+    display: inline-flex;
+  }
+}
+
+/* ── Tabla: encabezado fijo dentro de un área con desplazamiento ── */
+@media (min-width: 1024px) {
+  .mx-table-wrap[class*='mx-dens--'] {
+    max-height: min(72vh, 56rem);
+    overflow: auto;
+  }
+
+  .mx-table-wrap[class*='mx-dens--'] .mx-table th {
+    z-index: 2;
+    box-shadow: 0 1px 0 var(--mx-line);
+  }
+
+  .mx-dens--compacta .mx-table td {
+    padding-top: 0.35rem;
+    padding-bottom: 0.35rem;
+    line-height: 1.25;
+  }
+
+  .mx-dens--compacta .mx-table .mx-sub {
+    font-size: 0.68rem;
+  }
+
+  .mx-dens--compacta .mx-table .mx-reqs {
+    gap: 0.2rem;
+  }
+
+  .mx-row:hover {
+    background: var(--mx-soft);
+  }
+}
+
+/* ── Detalle: anterior / siguiente ── */
+.mx-drawer-acciones {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+.mx-drawer-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.mx-drawer-pos {
+  min-width: 3.5rem;
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.mx-drawer-nav .mx-hero-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* ── Pantallas chicas (desde 360 px) ── */
+@media (max-width: 639px) {
+  .mx-hoy {
+    padding: 0.75rem;
+  }
+
+  .mx-hoy-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mx-chips-filtro {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 0.25rem;
+    scrollbar-width: thin;
+  }
+
+  .mx-chips-filtro > li {
+    flex-shrink: 0;
+  }
+
+  .mx-drawer-acciones {
+    flex-direction: column-reverse;
+    align-items: flex-end;
+    gap: 0.35rem;
+  }
+
+  .mx-drawer-pos {
+    min-width: 2.8rem;
+  }
+}
+
+/* ── Sin movimiento si el usuario lo pide ── */
+@media (prefers-reduced-motion: reduce) {
+  .mx-hoy-card {
+    transition: none;
+  }
+
+  .mx-hoy-card:hover {
+    transform: none;
+  }
+}

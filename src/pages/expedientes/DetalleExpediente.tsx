@@ -4,6 +4,8 @@ import {
   BellOff,
   CheckCircle2,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ExternalLink,
   Info,
   Loader2,
@@ -104,14 +106,28 @@ interface Props {
   onCerrar: () => void;
   /** Hubo un cambio (cargar, validar u observar): la bandeja debe recargar. */
   onCambio: () => void;
+  /** Ids de la lista abierta (bandeja o histórico), en el orden en que se ven. */
+  ids?: string[];
+  /** Pasa a otro expediente de la misma lista (anterior / siguiente). */
+  onNavegar?: (id: string) => void;
 }
 
-export function DetalleExpediente({ id, esAdmin, modoValidacion, onCerrar, onCambio }: Props) {
+export function DetalleExpediente({ id, esAdmin, modoValidacion, onCerrar, onCambio, ids, onNavegar }: Props) {
   const [det, setDet] = useState<ExpedienteDetalle | null>(null);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<ExpedientesError | null>(null);
   const [aviso, setAviso] = useState('');
   const cerrarRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLElement>(null);
+
+  // Anterior / siguiente dentro de la lista desde la que se abrió.
+  const pos = ids ? ids.indexOf(id) : -1;
+  const anteriorId = pos > 0 && ids ? ids[pos - 1] : null;
+  const siguienteId = pos >= 0 && ids && pos < ids.length - 1 ? ids[pos + 1] : null;
+  const navRef = useRef({ anteriorId, siguienteId, onNavegar });
+  useEffect(() => {
+    navRef.current = { anteriorId, siguienteId, onNavegar };
+  });
 
   const cargar = useCallback(async () => {
     setCargando(true);
@@ -132,7 +148,42 @@ export function DetalleExpediente({ id, esAdmin, modoValidacion, onCerrar, onCam
   useEffect(() => {
     cerrarRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onCerrar();
+      if (e.key === 'Escape') {
+        onCerrar();
+        return;
+      }
+      // Alt + flechas: expediente anterior / siguiente.
+      if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+        const { anteriorId: ant, siguienteId: sig, onNavegar: ir } = navRef.current;
+        const destino = e.key === 'ArrowLeft' ? ant : sig;
+        if (destino && ir) {
+          e.preventDefault();
+          ir(destino);
+        }
+        return;
+      }
+      // Trampa de foco: el Tab no sale del panel mientras está abierto.
+      if (e.key === 'Tab' && panelRef.current) {
+        const foco = Array.from(
+          panelRef.current.querySelectorAll<HTMLElement>(
+            'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])',
+          ),
+        ).filter((el) => el.offsetParent !== null);
+        if (foco.length === 0) return;
+        const primero = foco[0];
+        const ultimo = foco[foco.length - 1];
+        const activo = document.activeElement;
+        if (!panelRef.current.contains(activo)) {
+          e.preventDefault();
+          primero.focus();
+        } else if (e.shiftKey && activo === primero) {
+          e.preventDefault();
+          ultimo.focus();
+        } else if (!e.shiftKey && activo === ultimo) {
+          e.preventDefault();
+          primero.focus();
+        }
+      }
     };
     document.addEventListener('keydown', onKey);
     const prev = document.body.style.overflow;
@@ -158,6 +209,7 @@ export function DetalleExpediente({ id, esAdmin, modoValidacion, onCerrar, onCam
     <>
       <div className="mx-velo" onClick={onCerrar} aria-hidden />
       <aside
+        ref={panelRef}
         className="mx-drawer"
         role="dialog"
         aria-modal="true"
@@ -185,15 +237,45 @@ export function DetalleExpediente({ id, esAdmin, modoValidacion, onCerrar, onCam
                 </div>
               )}
             </div>
-            <button
-              ref={cerrarRef}
-              type="button"
-              onClick={onCerrar}
-              className="mx-hero-btn mx-hero-btn--icon"
-              aria-label="Cerrar detalle"
-            >
-              <X size={18} aria-hidden />
-            </button>
+            <div className="mx-drawer-acciones">
+              {ids && pos >= 0 && ids.length > 1 && (
+                <div className="mx-drawer-nav" role="group" aria-label="Moverse por la lista">
+                  <button
+                    type="button"
+                    className="mx-hero-btn mx-hero-btn--icon"
+                    disabled={!anteriorId}
+                    onClick={() => anteriorId && onNavegar?.(anteriorId)}
+                    aria-label="Expediente anterior"
+                    title="Anterior (Alt + ←)"
+                  >
+                    <ChevronLeft size={18} aria-hidden />
+                  </button>
+                  <span className="mx-drawer-pos mx-num" aria-live="polite">
+                    {pos + 1} de {ids.length}
+                  </span>
+                  <button
+                    type="button"
+                    className="mx-hero-btn mx-hero-btn--icon"
+                    disabled={!siguienteId}
+                    onClick={() => siguienteId && onNavegar?.(siguienteId)}
+                    aria-label="Expediente siguiente"
+                    title="Siguiente (Alt + →)"
+                  >
+                    <ChevronRight size={18} aria-hidden />
+                  </button>
+                </div>
+              )}
+              <button
+                ref={cerrarRef}
+                type="button"
+                onClick={onCerrar}
+                className="mx-hero-btn mx-hero-btn--icon"
+                aria-label="Cerrar detalle"
+                title="Cerrar (Esc)"
+              >
+                <X size={18} aria-hidden />
+              </button>
+            </div>
           </div>
         </div>
 

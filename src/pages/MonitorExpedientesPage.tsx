@@ -1,7 +1,8 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { BarChart3, CalendarRange, CheckCircle2, FileWarning, Lock, RefreshCw, Settings2 } from 'lucide-react';
 import { getCurrentUser, isSsoSession } from '@/lib/nexus-auth';
+import { numero } from './expedientes/expedientes-format';
 import { isPortalAdmin } from '@/lib/portal-sso-config';
 import {
   esAccesoLibre,
@@ -9,10 +10,13 @@ import {
   isExpedientesError,
   obtenerAccesoMonitor,
   obtenerConfig,
+  obtenerIndicadores,
+  type Indicadores,
   type ModoValidacion,
 } from '@/lib/expedientes-api';
-import { AvisoError, Cargando } from './expedientes/expedientes-ui';
-import { BandejaExpedientes, type FiltroActor } from './expedientes/BandejaExpedientes';
+import { AvisoError, Esqueleto } from './expedientes/expedientes-ui';
+import { BandejaExpedientes, type FiltroActor, type SolicitudFiltro } from './expedientes/BandejaExpedientes';
+import { AtencionHoy } from './expedientes/AtencionHoy';
 import { IndicadoresExpedientes } from './expedientes/IndicadoresExpedientes';
 import { HistoricoPolizas } from './expedientes/HistoricoPolizas';
 import { ConfiguracionExpedientes } from './expedientes/ConfiguracionExpedientes';
@@ -20,6 +24,7 @@ import { DetalleExpediente } from './expedientes/DetalleExpediente';
 import { ResumenExpedientes } from './expedientes/ResumenExpedientes';
 import { DescripcionPestana, PanelComoLeer } from './expedientes/ayuda-ui';
 import './expedientes/expedientes.css';
+import './expedientes/expedientes-rediseno.css';
 
 type TabId = 'incompletos' | 'completos' | 'indicadores' | 'historico' | 'configuracion';
 
@@ -79,7 +84,7 @@ export const MonitorExpedientesPage: React.FC = () => {
     return (
       <div className="mx-app">
         <main className="mx-body">
-          <Cargando texto="Abriendo el monitor…" />
+          <Esqueleto filas={3} texto="Abriendo el monitor…" />
         </main>
       </div>
     );
@@ -114,6 +119,13 @@ const MonitorExpedientes: React.FC = () => {
   const [params, setParams] = useSearchParams();
   const [recargaKey, setRecargaKey] = useState(0);
   const [modoValidacion, setModoValidacion] = useState<ModoValidacion | undefined>();
+  // Cifras para «Qué atender hoy», los contadores de pestañas y los chips de la bandeja.
+  const [indicadores, setIndicadores] = useState<Indicadores | null>(null);
+  const [cargandoInd, setCargandoInd] = useState(true);
+  // Lista abierta en pantalla (para el anterior / siguiente del detalle) y atajo a la bandeja filtrada.
+  const [idsLista, setIdsLista] = useState<string[]>([]);
+  const [solicitud, setSolicitud] = useState<SolicitudFiltro | null>(null);
+  const abridor = useRef<HTMLElement | null>(null);
 
   const tabsVisibles = TABS.filter((t) => !t.admin || puedeConfigurar);
   const pedido = params.get('tab') as TabId | null;
@@ -139,6 +151,24 @@ const MonitorExpedientes: React.FC = () => {
       .then((r) => setModoValidacion(r.config.validacion))
       .catch(() => setModoValidacion(undefined));
   }, [esAdmin]);
+
+  useEffect(() => {
+    let vigente = true;
+    setCargandoInd(true);
+    obtenerIndicadores({})
+      .then((d) => {
+        if (vigente) setIndicadores(d);
+      })
+      .catch(() => {
+        /* cada pestaña informa su propio error */
+      })
+      .finally(() => {
+        if (vigente) setCargandoInd(false);
+      });
+    return () => {
+      vigente = false;
+    };
+  }, [recargaKey]);
 
   const setParam = useCallback(
     (clave: string, valor: string | null) => {
@@ -194,6 +224,28 @@ const MonitorExpedientes: React.FC = () => {
   }, [setParams]);
 
   const cerrarDetalle = useCallback(() => setParam('exp', null), [setParam]);
+  const abrirDetalle = useCallback(
+    (expId: string) => {
+      if (!document.querySelector('.mx-drawer')) abridor.current = document.activeElement as HTMLElement | null;
+      setParam('exp', expId);
+    },
+    [setParam],
+  );
+  // Al cerrar el detalle el foco vuelve a la fila desde la que se abrió.
+  useEffect(() => {
+    if (detalleId || !abridor.current) return;
+    abridor.current.focus?.();
+    abridor.current = null;
+  }, [detalleId]);
+
+  // Atajo de «Qué atender hoy»: Incompletos con ese filtro ya puesto.
+  const irAIncompletos = useCallback(
+    (filtro: SolicitudFiltro['filtro'] | null) => {
+      if (filtro) setSolicitud((s) => ({ n: (s?.n ?? 0) + 1, filtro }));
+      setParam('tab', 'incompletos');
+    },
+    [setParam],
+  );
   const recargar = useCallback(() => setRecargaKey((n) => n + 1), []);
 
   // En pantallas chicas las pestañas se desplazan: la activa queda siempre a la vista.
@@ -209,9 +261,14 @@ const MonitorExpedientes: React.FC = () => {
   }, [tab]);
 
   const onTabKey = (e: React.KeyboardEvent, idx: number) => {
-    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) return;
     e.preventDefault();
-    const sig = (idx + (e.key === 'ArrowRight' ? 1 : -1) + tabsVisibles.length) % tabsVisibles.length;
+    const sig =
+      e.key === 'Home'
+        ? 0
+        : e.key === 'End'
+          ? tabsVisibles.length - 1
+          : (idx + (e.key === 'ArrowRight' ? 1 : -1) + tabsVisibles.length) % tabsVisibles.length;
     setParam('tab', tabsVisibles[sig].id);
     document.getElementById(`mx-tab-${tabsVisibles[sig].id}`)?.focus();
   };
@@ -257,7 +314,10 @@ const MonitorExpedientes: React.FC = () => {
         <ResumenExpedientes recargaKey={recargaKey} />
 
         <div className="mx-tabs" role="tablist" aria-label="Secciones del monitor">
-          {tabsVisibles.map(({ id, label, Icon }, i) => (
+          {tabsVisibles.map(({ id, label, Icon }, i) => {
+            const cuenta =
+              id === 'incompletos' ? indicadores?.incompletos : id === 'completos' ? indicadores?.completos : undefined;
+            return (
             <button
               key={id}
               id={`mx-tab-${id}`}
@@ -272,12 +332,21 @@ const MonitorExpedientes: React.FC = () => {
             >
               <Icon size={16} aria-hidden />
               {label}
+              {cuenta != null && (
+                <span className="mx-tab-n mx-num" aria-label={`${numero(cuenta)} pólizas`}>
+                  {numero(cuenta)}
+                </span>
+              )}
             </button>
-          ))}
+            );
+          })}
         </div>
       </header>
 
       <main className="mx-body">
+        {(tab === 'indicadores' || tab === 'incompletos') && (
+          <AtencionHoy datos={indicadores} cargando={cargandoInd} onIr={irAIncompletos} />
+        )}
         <DescripcionPestana tab={tab} />
         <PanelComoLeer />
         {tabsVisibles.map(({ id }) =>
@@ -293,27 +362,45 @@ const MonitorExpedientes: React.FC = () => {
               {id === 'incompletos' && (
                 <BandejaExpedientes
                   estadoDoc="incompleto"
+                  activa={tab === 'incompletos'}
+                  onLista={setIdsLista}
+                  solicitud={solicitud}
+                  contadores={{
+                    conErrores: indicadores?.conErrores,
+                    datosModificados: indicadores?.datosModificados,
+                    sobrescritos: indicadores?.sobrescritos,
+                    archivoCambiado: indicadores?.archivoCambiado,
+                  }}
                   filtroActor={filtroActor}
                   onQuitarActor={quitarActor}
                   recargaKey={recargaKey}
                   modoValidacion={modoValidacion}
-                  onAbrir={(expId) => setParam('exp', expId)}
+                  onAbrir={abrirDetalle}
                 />
               )}
               {id === 'completos' && (
                 <BandejaExpedientes
                   estadoDoc="completo"
+                  activa={tab === 'completos'}
+                  onLista={setIdsLista}
+                  contadores={{ archivoCambiado: indicadores?.archivoCambiado }}
                   filtroActor={filtroActor}
                   onQuitarActor={quitarActor}
                   recargaKey={recargaKey}
                   modoValidacion={modoValidacion}
-                  onAbrir={(expId) => setParam('exp', expId)}
+                  onAbrir={abrirDetalle}
                 />
               )}
               {id === 'indicadores' && (
                 <IndicadoresExpedientes recargaKey={recargaKey} onElegirActor={elegirActor} />
               )}
-              {id === 'historico' && <HistoricoPolizas onAbrir={(expId) => setParam('exp', String(expId))} />}
+              {id === 'historico' && (
+                <HistoricoPolizas
+                  activa={tab === 'historico'}
+                  onLista={setIdsLista}
+                  onAbrir={(expId) => abrirDetalle(String(expId))}
+                />
+              )}
               {id === 'configuracion' && puedeConfigurar && (
                 <ConfiguracionExpedientes onGuardado={(c) => setModoValidacion(c.validacion)} />
               )}
@@ -330,6 +417,8 @@ const MonitorExpedientes: React.FC = () => {
           modoValidacion={modoValidacion}
           onCerrar={cerrarDetalle}
           onCambio={recargar}
+          ids={idsLista}
+          onNavegar={(expId) => setParam('exp', expId)}
         />
       )}
     </div>

@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
+  AlignJustify,
   BellOff,
   ChevronDown,
   ChevronLeft,
@@ -8,9 +9,11 @@ import {
   Eye,
   FileWarning,
   PencilLine,
+  Rows3,
   RotateCcw,
   Search,
   SlidersHorizontal,
+  X,
   XCircle,
 } from 'lucide-react';
 import {
@@ -50,6 +53,7 @@ import {
   textoNoEnviar,
   tonoDocumental,
 } from './expedientes-format';
+import { chipsFiltros, fraseResultado, type ClaveFiltro } from './bandeja-filtros';
 
 interface FiltrosUI {
   estadoPago: '' | 'pagada' | 'pendiente' | 'anulada';
@@ -123,8 +127,37 @@ export interface FiltroActor {
   nombre: string;
 }
 
+/** Cifras de Indicadores para los chips de atajo (solo informativas: el filtro real lo hace Nexus). */
+export interface ContadoresBandeja {
+  conErrores?: number;
+  datosModificados?: number;
+  sobrescritos?: number;
+  archivoCambiado?: number;
+}
+
+/** Atajo desde «Qué atender hoy»: aplica un filtro al abrir la bandeja (n distingue pedidos repetidos). */
+export interface SolicitudFiltro {
+  n: number;
+  filtro: 'conErrores' | 'datosModificados' | 'sobrescritos' | 'archivoCambiado';
+}
+
+type Densidad = 'comoda' | 'compacta';
+const CLAVE_DENSIDAD = 'mx-densidad';
+const leerDensidad = (): Densidad => {
+  try {
+    return window.localStorage.getItem(CLAVE_DENSIDAD) === 'compacta' ? 'compacta' : 'comoda';
+  } catch {
+    return 'comoda';
+  }
+};
+
 interface Props {
   estadoDoc: EstadoDocumental;
+  /** Pestaña visible: solo esa informa su lista al detalle (anterior / siguiente). */
+  activa?: boolean;
+  onLista?: (ids: string[]) => void;
+  contadores?: ContadoresBandeja;
+  solicitud?: SolicitudFiltro | null;
   /** Canal (incluye sus gestores y puntos) o productor elegido en Indicadores. */
   filtroActor?: FiltroActor | null;
   onQuitarActor?: () => void;
@@ -142,6 +175,10 @@ export function BandejaExpedientes({
   modoValidacion,
   filtroActor,
   onQuitarActor,
+  activa = true,
+  onLista,
+  contadores,
+  solicitud,
 }: Props) {
   const [filtros, setFiltros] = useState<FiltrosUI>(FILTROS_INICIALES);
   const [page, setPage] = useState(1);
@@ -151,8 +188,26 @@ export function BandejaExpedientes({
   const [error, setError] = useState<ExpedientesError | null>(null);
   const [reintento, setReintento] = useState(0);
   const [panelAbierto, setPanelAbierto] = useState(esEscritorio);
+  const [densidad, setDensidad] = useState<Densidad>(leerDensidad);
   const peticion = useRef(0);
   const panelId = useId();
+
+  const cambiarDensidad = (d: Densidad) => {
+    setDensidad(d);
+    try {
+      window.localStorage.setItem(CLAVE_DENSIDAD, d);
+    } catch {
+      /* sin almacenamiento: vale para esta sesión */
+    }
+  };
+
+  // Atajo de «Qué atender hoy»: parte de cero y deja solo ese filtro.
+  const [solicitudPrevia, setSolicitudPrevia] = useState(solicitud?.n ?? 0);
+  if (solicitud && solicitud.n !== solicitudPrevia) {
+    setSolicitudPrevia(solicitud.n);
+    setFiltros((p) => ({ ...FILTROS_INICIALES, agrupar: p.agrupar, [solicitud.filtro]: true }));
+    setPage(1);
+  }
 
   const q = useDebounced(filtros.q);
   const vendedor = useDebounced(filtros.vendedor);
@@ -257,6 +312,59 @@ export function BandejaExpedientes({
     return [...map.entries()];
   }, [agrupar, items]);
 
+  // La pestaña visible comparte su lista con el detalle para pasar al anterior / siguiente.
+  useEffect(() => {
+    if (activa) onLista?.(items.map((it) => String(it.id)));
+  }, [activa, items, onLista]);
+
+  const chips = useMemo(
+    () =>
+      chipsFiltros(
+        {
+          conErrores,
+          datosModificados,
+          sobrescritos,
+          archivoCambiado,
+          estadoPago: filtros.estadoPago,
+          area: filtros.area,
+          producto: filtros.producto,
+          desde: filtros.desde,
+          hasta: filtros.hasta,
+          vendedor: filtros.vendedor,
+          q: filtros.q,
+          actor: filtroActor ? { grupo: filtroActor.grupo, nombre: filtroActor.nombre } : null,
+        },
+        { area: etiquetaArea, producto: etiquetaProducto },
+      ),
+    [conErrores, datosModificados, sobrescritos, archivoCambiado, filtros, filtroActor],
+  );
+  const quitarFiltro = (clave: ClaveFiltro) => {
+    if (clave === 'actor') {
+      onQuitarActor?.();
+      return;
+    }
+    const vacio: Record<string, string | boolean> = {
+      conErrores: false,
+      datosModificados: false,
+      sobrescritos: false,
+      archivoCambiado: false,
+      estadoPago: '',
+      area: '',
+      producto: '',
+      desde: '',
+      hasta: '',
+      vendedor: '',
+      q: '',
+    };
+    setFiltros((p) => ({ ...p, [clave]: vacio[clave] }));
+    setPage(1);
+  };
+  const limpiarTodo = () => {
+    setFiltros((p) => ({ ...FILTROS_INICIALES, agrupar: p.agrupar }));
+    setPage(1);
+    onQuitarActor?.();
+  };
+
   const idPrefijo = `mx-f-${estadoDoc}`;
   const textos = TEXTOS[estadoDoc] ?? TEXTOS.incompleto;
 
@@ -280,39 +388,7 @@ export function BandejaExpedientes({
           <h2 className="mx-h2">{textos.titulo}</h2>
           <p className="text-xs mx-muted mt-0.5">{textos.descripcion}</p>
         </div>
-        {hayFiltros && (
-          <button
-            type="button"
-            className="mx-btn mx-btn--ghost mx-btn--sm"
-            onClick={() => {
-              setFiltros((p) => ({ ...FILTROS_INICIALES, agrupar: p.agrupar }));
-              setPage(1);
-            }}
-          >
-            <RotateCcw size={14} aria-hidden />
-            Limpiar filtros
-          </button>
-        )}
       </div>
-
-      {filtroActor && (
-        <p className="mx-filtro-actor" role="status">
-          <span>
-            {filtroActor.grupo === 'canal' ? 'Canal' : 'Productor'}: <strong>{filtroActor.nombre}</strong>
-          </span>
-          {onQuitarActor && (
-            <button
-              type="button"
-              className="mx-btn mx-btn--ghost mx-btn--sm"
-              onClick={onQuitarActor}
-              aria-label={`Quitar el filtro ${filtroActor.nombre}`}
-            >
-              <XCircle size={14} aria-hidden />
-              Quitar
-            </button>
-          )}
-        </p>
-      )}
 
       {/* Búsqueda y Filtros: hijos directos del panel para quedar fijos arriba en el móvil. */}
       <div className="mx-buscar-fija" role="search">
@@ -359,6 +435,7 @@ export function BandejaExpedientes({
                 >
                   <XCircle size={14} aria-hidden />
                   Con documentos errados
+                  {contadores?.conErrores != null && <span className="mx-toggle-n mx-num">{numero(contadores.conErrores)}</span>}
                 </button>
                 <button
                   type="button"
@@ -368,6 +445,7 @@ export function BandejaExpedientes({
                 >
                   <PencilLine size={14} aria-hidden />
                   Datos cambiados
+                  {contadores?.datosModificados != null && <span className="mx-toggle-n mx-num">{numero(contadores.datosModificados)}</span>}
                 </button>
                 <button
                   type="button"
@@ -378,6 +456,7 @@ export function BandejaExpedientes({
                 >
                   <FileWarning size={14} aria-hidden />
                   Documento sobrescrito
+                  {contadores?.sobrescritos != null && <span className="mx-toggle-n mx-num">{numero(contadores.sobrescritos)}</span>}
                 </button>
               </div>
             )}
@@ -390,6 +469,7 @@ export function BandejaExpedientes({
             >
               <FileWarning size={14} aria-hidden />
               Archivo cambiado
+              {contadores?.archivoCambiado != null && <span className="mx-toggle-n mx-num">{numero(contadores.archivoCambiado)}</span>}
             </button>
             <div className="mx-segmento" role="group" aria-label="Agrupar">
               <button
@@ -493,6 +573,46 @@ export function BandejaExpedientes({
         </div>
       </div>
 
+      {/* Resultado en palabras, filtros activos como chips y «Limpiar». */}
+      <div className="mx-resultado">
+        <p className="mx-resultado-frase" role="status" aria-live="polite">
+          {datos && !error ? fraseResultado(total, estadoDoc === 'completo' ? 'completo' : 'incompleto', chips) : textos.titulo}
+        </p>
+        {chips.length > 0 && (
+          <ul className="mx-chips-filtro" aria-label="Filtros activos">
+            {chips.map((c) => (
+              <li key={c.clave}>
+                <button
+                  type="button"
+                  className="mx-chip-filtro"
+                  onClick={() => quitarFiltro(c.clave)}
+                  aria-label={`Quitar el filtro: ${c.texto}`}
+                >
+                  {c.texto}
+                  <X size={13} aria-hidden />
+                </button>
+              </li>
+            ))}
+            <li>
+              <button type="button" className="mx-btn mx-btn--ghost mx-btn--sm" onClick={limpiarTodo}>
+                <RotateCcw size={14} aria-hidden />
+                Limpiar filtros
+              </button>
+            </li>
+          </ul>
+        )}
+        <div className="mx-densidad" role="group" aria-label="Densidad de la tabla">
+          <button type="button" aria-pressed={densidad === 'comoda'} onClick={() => cambiarDensidad('comoda')}>
+            <Rows3 size={14} aria-hidden />
+            Cómoda
+          </button>
+          <button type="button" aria-pressed={densidad === 'compacta'} onClick={() => cambiarDensidad('compacta')}>
+            <AlignJustify size={14} aria-hidden />
+            Compacta
+          </button>
+        </div>
+      </div>
+
       <LeyendaEstados />
 
       {error ? (
@@ -527,10 +647,7 @@ export function BandejaExpedientes({
               hayFiltros
                 ? {
                     texto: 'Quitar los filtros',
-                    onClick: () => {
-                      setFiltros((p) => ({ ...FILTROS_INICIALES, agrupar: p.agrupar }));
-                      setPage(1);
-                    },
+                    onClick: limpiarTodo,
                   }
                 : undefined
             }
@@ -541,7 +658,7 @@ export function BandejaExpedientes({
           {cargando && <Actualizando />}
 
           {/* Escritorio: tabla */}
-          <div className="mx-table-wrap hidden lg:block" aria-busy={cargando}>
+          <div className={`mx-table-wrap mx-dens--${densidad} hidden lg:block`} aria-busy={cargando}>
             <table className="mx-table">
               <caption className="sr-only">{textos.titulo}</caption>
               <thead>

@@ -75,7 +75,16 @@ function acumularOpciones(o: Opciones, d: ListadoHistorico): Opciones {
 }
 
 /** Pestaña «Histórico 2026»: todas las pólizas de Sis2000 del año, según si pasaron por el OCR. */
-export function HistoricoPolizas({ onAbrir }: { onAbrir: (expedienteId: number) => void }) {
+export function HistoricoPolizas({
+  onAbrir,
+  activa = true,
+  onLista,
+}: {
+  onAbrir: (expedienteId: number) => void;
+  /** Pestaña visible: solo esa informa su lista al detalle (anterior / siguiente). */
+  activa?: boolean;
+  onLista?: (ids: string[]) => void;
+}) {
   const idp = useId();
   const [filtros, setFiltros] = useState<FiltrosHistorico>(FILTROS_INICIALES);
   const [busqueda, setBusqueda] = useState('');
@@ -87,6 +96,12 @@ export function HistoricoPolizas({ onAbrir }: { onAbrir: (expedienteId: number) 
   const [exportando, setExportando] = useState(false);
   const [errorExcel, setErrorExcel] = useState<string | null>(null);
   const peticion = useRef(0);
+
+  // Solo los renglones con expediente se pueden abrir: esos son los del anterior / siguiente.
+  useEffect(() => {
+    if (!activa || !datos) return;
+    onLista?.(datos.items.filter((it) => it.expedienteId != null).map((it) => String(it.expedienteId)));
+  }, [activa, datos, onLista]);
 
   useEffect(() => {
     const n = ++peticion.current;
