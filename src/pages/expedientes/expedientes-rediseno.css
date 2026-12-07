@@ -386,3 +386,408 @@
     transform: none;
   }
 }
+
+/* ══════════ Primera pantalla clara (7-dic): encabezado compacto, pestañas fijas y resumen en una franja ══════════ */
+.mx-cab {
+  background: var(--mx-surface);
+  padding: 0.85rem clamp(1rem, 2vw, 1.75rem) 0.4rem;
+}
+
+.mx-cab-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.mx-cab-textos {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+
+.mx-cab-eyebrow {
+  margin: 0;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--mx-muted);
+}
+
+.mx-cab-titulo {
+  margin: 0.1rem 0 0;
+  font-size: clamp(1.15rem, 1rem + 0.6vw, 1.5rem);
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--mx-navy);
+}
+
+.mx-cab-sub {
+  margin: 0.2rem 0 0;
+  max-width: 52rem;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: var(--mx-muted);
+}
+
+.mx-cab-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin-left: auto;
+}
+
+.mx-cab-usuario {
+  display: none;
+  text-align: right;
+  font-size: 0.75rem;
+  line-height: 1.25;
+}
+
+.mx-cab-usuario-nombre {
+  display: block;
+  font-weight: 600;
+  color: var(--mx-ink);
+}
+
+.mx-cab-usuario-canal {
+  display: block;
+  color: var(--mx-muted);
+}
+
+.mx-cab-btn {
+  min-height: var(--mx-touch);
+}
+
+.mx-aviso-qa--claro {
+  border-color: var(--mx-ambar-bd);
+  background: var(--mx-ambar-bg);
+  color: var(--mx-ambar-fg);
+}
+
+/* Pestañas: subrayado azul Pennsylvania, fijas arriba al desplazarse (también dentro del iframe de Sis2000). */
+.mx-cab-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  padding: 0 clamp(1rem, 2vw, 1.75rem);
+  background: var(--mx-surface);
+  border-bottom: 1px solid var(--mx-line);
+  box-shadow: 0 1px 2px rgba(9, 17, 51, 0.04);
+}
+
+.mx-cab-tabs .mx-tabs {
+  margin: 0 calc(-1 * clamp(1rem, 2vw, 1.75rem));
+}
+
+.mx-cab-tabs .mx-tab {
+  padding: 0 0.9rem;
+  border-radius: 0;
+  border-bottom: 3px solid transparent;
+  color: var(--mx-muted);
+}
+
+.mx-cab-tabs .mx-tab:hover {
+  color: var(--mx-navy);
+  background: var(--mx-soft);
+}
+
+.mx-cab-tabs .mx-tab[aria-selected='true'] {
+  background: transparent;
+  color: var(--mx-navy);
+  border-bottom-color: var(--mx-navy);
+}
+
+.mx-cab-tabs .mx-tab-n {
+  background: var(--mx-gris-bg);
+  color: var(--mx-gris-fg);
+}
+
+.mx-cab-tabs .mx-tab[aria-selected='true'] .mx-tab-n {
+  background: var(--mx-navy);
+  color: #fff;
+}
+
+/* ── Resumen en una franja ── */
+.mx-rb {
+  margin-bottom: 1rem;
+  padding: 1rem 1.1rem 0.85rem;
+  background: var(--mx-surface);
+  border: 1px solid var(--mx-line);
+  border-radius: 1rem;
+  box-shadow: 0 1px 2px rgba(9, 17, 51, 0.05);
+}
+
+.mx-rb.is-cargando {
+  opacity: 0.7;
+}
+
+.mx-rb-cab {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.4rem 1.25rem;
+}
+
+.mx-rb-avance {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 0.5rem;
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--mx-ink);
+}
+
+.mx-rb-grande {
+  font-size: clamp(1.6rem, 1.3rem + 1vw, 2.1rem);
+  font-weight: 700;
+  line-height: 1;
+  color: var(--mx-navy);
+}
+
+.mx-rb-pct {
+  padding: 0.1rem 0.55rem;
+  border-radius: 999px;
+  background: var(--mx-verde-bg);
+  color: var(--mx-verde-fg);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.mx-rb-pago {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--mx-muted);
+}
+
+.mx-rb-pago strong {
+  color: var(--mx-ink);
+}
+
+.mx-rb-barra {
+  display: flex;
+  gap: 2px;
+  height: 0.9rem;
+  margin: 0.75rem 0 0.7rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--mx-line-soft);
+}
+
+.mx-rb-seg {
+  flex: 0 1 0;
+  min-width: 4px;
+  transition: flex-grow 0.6s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.mx-rb-relleno {
+  min-width: 0;
+  background: transparent;
+}
+
+/* Colores de estado del monitor (tokens existentes, tono fuerte para la barra). */
+.mx-rb--completos { background: var(--mx-verde-fg); }
+.mx-rb--conErrores { background: var(--mx-rojo-fg); }
+.mx-rb--datosCambiados { background: var(--mx-violeta-fg); }
+.mx-rb--noLeidos { background: var(--mx-gris-fg); }
+.mx-rb--porValidar { background: var(--mx-azul-fg); }
+.mx-rb--analizando { background: var(--mx-blue); }
+.mx-rb--faltanDocumentos { background: var(--mx-gris-bd); }
+.mx-rb--otros { background: repeating-linear-gradient(45deg, var(--mx-gris-bd) 0 4px, var(--mx-gris-bg) 4px 8px); }
+.mx-rb--incompletos { background: var(--mx-ambar-fg); }
+
+.mx-rb-leyenda {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.5rem 1rem;
+}
+
+.mx-rb-sep {
+  align-self: stretch;
+  width: 1px;
+  background: var(--mx-line);
+}
+
+.mx-rb-incomp {
+  flex: 1 1 20rem;
+  min-width: 0;
+}
+
+.mx-rb-grupo-tit {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin: 0 0 0.1rem 0.55rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--mx-muted);
+}
+
+.mx-rb-grupo-tit strong {
+  color: var(--mx-ink);
+}
+
+.mx-rb-grupo-nota {
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.mx-rb-grupo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mx-rb-item {
+  display: inline-flex;
+  align-items: center;
+}
+
+.mx-rb-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: var(--mx-touch);
+  padding: 0 0.55rem;
+  border: 1px solid transparent;
+  border-radius: 0.6rem;
+  background: transparent;
+  color: var(--mx-ink);
+  font-size: 0.82rem;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+button.mx-rb-btn:hover {
+  background: var(--mx-soft);
+  border-color: var(--mx-line);
+}
+
+button.mx-rb-btn:focus-visible {
+  outline: 2px solid var(--mx-blue);
+  outline-offset: 2px;
+}
+
+.mx-rb-btn strong {
+  font-weight: 700;
+}
+
+.mx-rb-item.is-cero .mx-rb-btn {
+  color: var(--mx-muted);
+}
+
+.mx-rb-item.is-cero .mx-rb-punto {
+  opacity: 0.35;
+}
+
+.mx-rb-punto {
+  flex-shrink: 0;
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 3px;
+}
+
+.mx-rb-label,
+.mx-rb-sub {
+  white-space: nowrap;
+}
+
+.mx-rb-sub {
+  font-size: 0.72rem;
+  color: var(--mx-verde-fg);
+}
+
+/* El «?» de cada cifra pegado a su botón. */
+.mx-rb-item .mx-ayuda-btn {
+  margin-left: 0;
+}
+
+/* Cargando dentro de la franja: sin recuadro doble. */
+.mx-rb > .mx-cargando {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.mx-rb-pie {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem 0.4rem;
+  margin: 0.45rem 0 0;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--mx-line-soft);
+  font-size: 0.75rem;
+  color: var(--mx-muted);
+}
+
+.mx-rb-cuadre {
+  flex-basis: 100%;
+}
+
+.mx-hoy-nota {
+  margin: 0.1rem 0 0.65rem;
+  font-size: 0.75rem;
+  line-height: 1.45;
+  color: var(--mx-muted);
+}
+
+@media (min-width: 640px) {
+  .mx-cab-usuario {
+    display: block;
+  }
+}
+
+/* Móvil (desde 360 px): leyenda en dos columnas, sin subtítulo y botón solo con ícono. */
+@media (max-width: 639px) {
+  .mx-cab-sub,
+  .mx-cab-btn-texto,
+  .mx-rb-sep {
+    display: none;
+  }
+
+  .mx-rb-leyenda {
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+
+  .mx-rb-incomp {
+    flex-basis: auto;
+    width: 100%;
+  }
+
+  .mx-rb-grupo {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mx-rb-btn {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .mx-rb-btn strong {
+    margin-left: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mx-rb-seg,
+  .mx-rb-btn {
+    transition: none;
+  }
+}

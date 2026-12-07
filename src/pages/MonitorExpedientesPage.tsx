@@ -45,7 +45,7 @@ const TAB_INICIAL: TabId = 'indicadores';
  * Parámetros: ?tab=indicadores|incompletos|completos|historico|configuracion · ?exp=<id> abre el detalle ·
  * ?canal=<código>|?productor=<código> (clic en el ranking de Indicadores) filtra la bandeja.
  * «Sin información» ya no es pestaña: Nexus concilia esas pólizas con el OCR o las descarta.
- * El encabezado muestra un resumen compacto en todas las pestañas.
+ * Encabezado claro; pestañas fijas arriba; resumen en una franja (barra por motivo) en todas las pestañas.
  */
 export const MonitorExpedientesPage: React.FC = () => {
   // Lista de acceso de Nexus (EXPEDIENTES_USUARIOS): quien no está, no ve el monitor.
@@ -275,44 +275,39 @@ const MonitorExpedientes: React.FC = () => {
 
   return (
     <div className="mx-app">
-      <header className="mx-hero">
-        <div className="mx-hero-top">
-          <div className="mx-hero-textos">
-            <p className="mx-eyebrow">Marketplace · Control documental</p>
-            <h1 className="mx-title">Monitor de expedientes</h1>
-            <p className="mx-subtitle">
+      {/* Encabezado claro y compacto; las pestañas quedan fijas arriba al desplazarse. */}
+      <header className="mx-cab">
+        <div className="mx-cab-top">
+          <div className="mx-cab-textos">
+            <p className="mx-cab-eyebrow">Marketplace · Control documental</p>
+            <h1 className="mx-cab-titulo">Monitor de expedientes</h1>
+            <p className="mx-cab-sub">
               Estado documental de las pólizas emitidas. Los recordatorios al asegurado salen solos;
               aquí se consulta y se da seguimiento.
             </p>
           </div>
-          <div className="mx-hero-acciones">
+          <div className="mx-cab-acciones">
             {accesoLibre && (
-              <span className="mx-aviso-qa" role="note">
+              <span className="mx-aviso-qa mx-aviso-qa--claro" role="note">
                 {/* El acceso libre ahora también puede estar activo en producción: el ambiente sale del dominio. */}
                 {/(^|.)nexusqa.|localhost|cierrelmds/i.test(window.location.hostname) ? 'QA · ' : ''}Acceso libre sin login
               </span>
             )}
             {user?.nombre && (
-              <span className="hidden sm:block text-right text-xs leading-tight">
-                <span className="block font-semibold text-white">{user.nombre}</span>
-                {user.canal && <span className="block text-white/60">{user.canal}</span>}
+              <span className="mx-cab-usuario">
+                <span className="mx-cab-usuario-nombre">{user.nombre}</span>
+                {user.canal && <span className="mx-cab-usuario-canal">{user.canal}</span>}
               </span>
             )}
-            <button
-              type="button"
-              className="mx-hero-btn mx-hero-btn--auto"
-              onClick={recargar}
-              title="Actualizar"
-            >
+            <button type="button" className="mx-btn mx-btn--ghost mx-cab-btn" onClick={recargar} title="Actualizar" aria-label="Actualizar">
               <RefreshCw size={16} aria-hidden />
-              <span className="mx-hero-btn-texto">Actualizar</span>
+              <span className="mx-cab-btn-texto">Actualizar</span>
             </button>
           </div>
         </div>
+      </header>
 
-        {/* Sin filtros globales en la página: el resumen es el acumulado del monitor. */}
-        <ResumenExpedientes recargaKey={recargaKey} />
-
+      <nav className="mx-cab-tabs">
         <div className="mx-tabs" role="tablist" aria-label="Secciones del monitor">
           {tabsVisibles.map(({ id, label, Icon }, i) => {
             const cuenta =
@@ -341,9 +336,16 @@ const MonitorExpedientes: React.FC = () => {
             );
           })}
         </div>
-      </header>
+      </nav>
 
       <main className="mx-body">
+        {/* Sin filtros globales en la página: el resumen es el acumulado del monitor. */}
+        <ResumenExpedientes
+          datos={indicadores}
+          cargando={cargandoInd}
+          onIrCompletos={() => setParam('tab', 'completos')}
+          onIrIncompletos={irAIncompletos}
+        />
         {(tab === 'indicadores' || tab === 'incompletos') && (
           <AtencionHoy datos={indicadores} cargando={cargandoInd} onIr={irAIncompletos} />
         )}

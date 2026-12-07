@@ -22,7 +22,7 @@ function tarjetas(d: Indicadores): Tarjeta[] {
       clave: 'errados',
       tono: 'rojo',
       Icono: XCircle,
-      titulo: 'Con documentos errados',
+      titulo: 'Con algún documento errado',
       texto: 'No coinciden con la póliza o son ilegibles: hay que pedirlos de nuevo.',
       n: d.conErrores,
       filtro: 'conErrores',
@@ -31,7 +31,7 @@ function tarjetas(d: Indicadores): Tarjeta[] {
       clave: 'sobrescritos',
       tono: 'rojo',
       Icono: FileWarning,
-      titulo: 'Documento sobrescrito',
+      titulo: 'Con un documento sobrescrito',
       texto: 'El archivo guardado es de otra persona: solicitar el documento otra vez.',
       n: d.sobrescritos,
       filtro: 'sobrescritos',
@@ -40,7 +40,7 @@ function tarjetas(d: Indicadores): Tarjeta[] {
       clave: 'cambiados',
       tono: 'violeta',
       Icono: PencilLine,
-      titulo: 'Datos cambiados',
+      titulo: 'Con datos cambiados',
       texto: 'Los datos cambiaron en el formulario después de leer el documento: revisar.',
       n: d.datosModificados,
       filtro: 'datosModificados',
@@ -101,6 +101,12 @@ export function AtencionHoy({
           </button>
         )}
       </div>
+      {urgentes.length > 0 && (
+        <p className="mx-hoy-nota">
+          Cada tarjeta abre la lista con ese filtro. Una póliza puede estar en más de una tarjeta; la barra de
+          arriba la cuenta una sola vez, en su primer motivo.
+        </p>
+      )}
       {urgentes.length === 0 ? (
         <p className="mx-hoy-ok" role="status">
           <CheckCircle2 size={18} aria-hidden />
