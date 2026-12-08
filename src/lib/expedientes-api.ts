@@ -488,10 +488,10 @@ const MENSAJES: Record<ExpedientesErrorKind, string> = {
   archivo_grande: 'El archivo supera el tamaño permitido (25 MB).',
   enlace_vencido: 'Este enlace ya venció.',
   enlace_invalido: 'Este enlace no es válido.',
-  enlace_usado: 'Ya recibimos tus documentos. No necesitas hacer nada más.',
-  sesion_vencida: 'Por seguridad, la página se cerró. Abre de nuevo el enlace que te enviamos.',
+  enlace_usado: 'Ya recibimos sus documentos. No necesita hacer nada más.',
+  sesion_vencida: 'Por seguridad, la página se cerró. Abra de nuevo el enlace que le enviamos.',
   demora:
-    'La carga está tardando más de lo normal. Puede que tu documento ya haya llegado: revisa la lista actualizada.',
+    'La carga está tardando más de lo normal. Puede que su documento ya haya llegado: revise la lista actualizada.',
   red: 'No hay conexión con el servicio. Revisa tu conexión e intenta de nuevo.',
   servidor: 'El servicio no respondió como esperábamos. Intenta de nuevo en unos minutos.',
 };
