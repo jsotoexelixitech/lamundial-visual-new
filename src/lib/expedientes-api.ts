@@ -10,6 +10,7 @@
  */
 import axios, { type AxiosError, type AxiosProgressEvent } from 'axios';
 import { portalConfig } from './portal-config';
+import { clasificarErrorPublico } from './expediente-sesion';
 import { getToken } from './nexus-auth';
 import {
   cuerpoProductores,
@@ -438,6 +439,8 @@ export interface ExpedientePublico {
   /** rcv | personas | patrimonial; solo para nombrar los documentos. */
   producto: string | null;
   requisitos: Requisito[];
+  /** ISO: cuándo se cierra la sesión corta; null si Nexus no lo informa. */
+  sesionExpiraEn?: string | null;
 }
 
 // ─── Errores ───────────────────────────────────────────────────────────────
@@ -451,6 +454,9 @@ export type ExpedientesErrorKind =
   | 'archivo_grande'
   | 'enlace_vencido'
   | 'enlace_invalido'
+  | 'enlace_usado'
+  | 'sesion_vencida'
+  | 'demora'
   | 'red'
   | 'servidor';
 
@@ -482,6 +488,10 @@ const MENSAJES: Record<ExpedientesErrorKind, string> = {
   archivo_grande: 'El archivo supera el tamaño permitido (25 MB).',
   enlace_vencido: 'Este enlace ya venció.',
   enlace_invalido: 'Este enlace no es válido.',
+  enlace_usado: 'Ya recibimos tus documentos. No necesitas hacer nada más.',
+  sesion_vencida: 'Por seguridad, la página se cerró. Abre de nuevo el enlace que te enviamos.',
+  demora:
+    'La carga está tardando más de lo normal. Puede que tu documento ya haya llegado: revisa la lista actualizada.',
   red: 'No hay conexión con el servicio. Revisa tu conexión e intenta de nuevo.',
   servidor: 'El servicio no respondió como esperábamos. Intenta de nuevo en unos minutos.',
 };
@@ -516,6 +526,9 @@ function toExpedientesError(err: unknown, ctx: Contexto): ExpedientesError {
   if (!err.response) return new ExpedientesError('red', MENSAJES.red);
 
   if (ctx === 'publico') {
+    // Primero el `code` de Nexus; sin él, el mensaje de un 410 distingue «ya recibido» de «vencido».
+    const claro = clasificarErrorPublico(status, code, msg);
+    if (claro) return new ExpedientesError(claro, MENSAJES[claro], status);
     if (status === 503) return new ExpedientesError('apagado', MENSAJES.apagado, status);
     if (status === 410 || /venc|expir/.test(pista)) {
       return new ExpedientesError('enlace_vencido', MENSAJES.enlace_vencido, status);
@@ -1630,9 +1643,30 @@ export async function guardarOcrPorCanal(
 
 // ─── Público (enlace firmado, sin sesión) ──────────────────────────────────
 
-export async function obtenerExpedientePublico(token: string): Promise<ExpedientePublico> {
+export interface SesionAbierta {
+  sesion: string;
+  expiraEn: string;
+  minutos: number;
+}
+
+/** Cambia el token del enlace (o el de verificar-codigo) por una sesión corta. */
+export async function abrirSesionPublica(token: string): Promise<SesionAbierta> {
   try {
-    const { data } = await apiPublica.get(`${BASE}/publico/${encodeURIComponent(token)}`);
+    const { data } = await apiPublica.post(`${BASE}/publico/sesion`, { token });
+    const r = (unwrap<Record<string, unknown>>(data) ?? {}) as Record<string, unknown>;
+    const sesion = texto(r.sesion);
+    const expiraEn = texto(r.expiraEn);
+    if (!sesion || !expiraEn) throw new ExpedientesError('servidor', MENSAJES.servidor);
+    return { sesion, expiraEn, minutos: Number(r.minutos) > 0 ? Number(r.minutos) : 0 };
+  } catch (err) {
+    throw toExpedientesError(err, 'publico');
+  }
+}
+
+/** `sesion` es la sesión corta (no el token del enlace). */
+export async function obtenerExpedientePublico(sesion: string): Promise<ExpedientePublico> {
+  try {
+    const { data } = await apiPublica.get(`${BASE}/publico/${encodeURIComponent(sesion)}`);
     const r = (unwrap<Record<string, unknown>>(data) ?? {}) as Record<string, unknown>;
     const aseg = (r.asegurado ?? {}) as { nombre?: string };
     // El enlace puede cubrir varias pólizas del asegurado: cada documento toma el producto
@@ -1662,27 +1696,50 @@ export async function obtenerExpedientePublico(token: string): Promise<Expedient
         (r.cnpoliza as string | undefined) ??
         null,
       requisitos,
+      sesionExpiraEn: texto(r.sesionExpiraEn),
     };
   } catch (err) {
     throw toExpedientesError(err, 'publico');
   }
 }
 
+export interface ResultadoCargaPublica {
+  /** La IA aún no terminó: el documento quedó recibido y se revisa después. */
+  enRevision: boolean;
+  /** El enlace ya no admite más cargas (se recibió todo). */
+  enlaceConsumido: boolean;
+}
+
+/** `sesion` es la sesión corta (no el token del enlace). */
 export async function subirDocumentoPublico(
-  token: string,
+  sesion: string,
   tipo: string,
   file: File,
   onProgress?: (pct: number) => void,
-): Promise<void> {
+): Promise<ResultadoCargaPublica> {
   const fd = new FormData();
   fd.append('tipo', tipo);
   fd.append('file', file);
+  let enviado = false;
+  const cb = progreso(onProgress);
   try {
-    await apiPublica.post(`${BASE}/publico/${encodeURIComponent(token)}/upload`, fd, {
+    const { data } = await apiPublica.post(`${BASE}/publico/${encodeURIComponent(sesion)}/upload`, fd, {
       timeout: TIMEOUT_UPLOAD_MS,
-      onUploadProgress: progreso(onProgress),
+      onUploadProgress: (e: AxiosProgressEvent) => {
+        if (e.total && e.loaded >= e.total) enviado = true;
+        cb?.(e);
+      },
     });
+    const r = (unwrap<Record<string, unknown>>(data) ?? {}) as Record<string, unknown>;
+    return { enRevision: r.enRevision === true, enlaceConsumido: r.enlaceConsumido === true };
   } catch (err) {
+    // Cortó por tiempo, o se envió completo y no hubo respuesta: el documento pudo llegar.
+    if (
+      axios.isAxiosError(err) &&
+      (err.code === 'ECONNABORTED' || err.code === 'ETIMEDOUT' || (!err.response && enviado))
+    ) {
+      throw new ExpedientesError('demora', MENSAJES.demora);
+    }
     throw toExpedientesError(err, 'publico');
   }
 }

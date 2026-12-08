@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
+  ShieldCheck,
   Camera,
   CheckCircle2,
   ChevronDown,
@@ -20,6 +21,7 @@ import { MundialBrand } from '@/components/brand/MundialBrand';
 import {
   ACCEPT_ARCHIVOS,
   MAX_ARCHIVO_MB,
+  abrirSesionPublica,
   isExpedientesError,
   obtenerExpedientePublico,
   subirDocumentoPublico,
@@ -27,7 +29,16 @@ import {
   type ExpedientePublico,
   type ExpedientesErrorKind,
   type Requisito,
+  type ResultadoCargaPublica,
+  type SesionAbierta,
 } from '@/lib/expedientes-api';
+import {
+  borrarSesion,
+  guardarSesion,
+  leerSesion,
+  planCierre,
+  vencimientoMasCercano,
+} from '@/lib/expediente-sesion';
 import {
   etiquetaRequisito,
   motivoParaAsegurado,
@@ -41,6 +52,19 @@ import './expedientes/expediente-publico.css';
 const SONDEOS_MS = [6_000, 15_000, 30_000, 60_000];
 /** Cuánto dura resaltada la tarjeta del documento recién recibido. */
 const RESALTE_MS = 6_000;
+/** Sin tocar, teclear ni hacer scroll por este tiempo, la página se cierra por seguridad. */
+const INACTIVIDAD_MS = 10 * 60_000;
+/** Aviso antes del cierre por inactividad. */
+const AVISO_CIERRE_MS = 60_000;
+const TEXTO_REVISION = 'Recibido. Lo estamos revisando; si algo no está claro te escribiremos al correo.';
+
+function almacenSesion(): Storage | null {
+  try {
+    return window.sessionStorage;
+  } catch {
+    return null;
+  }
+}
 
 /** Resultado de la IA que obliga a cargar el documento de nuevo. */
 function hayQueRepetir(r: Requisito): boolean {
@@ -68,8 +92,11 @@ function problemaDeArchivo(file: File): string | null {
 }
 
 type EstadoPagina =
+  | { tipo: 'acceso' }
   | { tipo: 'cargando' }
   | { tipo: 'listo'; data: ExpedientePublico }
+  | { tipo: 'consumido' }
+  | { tipo: 'cerrada' }
   | { tipo: 'error'; kind: ExpedientesErrorKind };
 
 /**
@@ -78,13 +105,26 @@ type EstadoPagina =
  * No usa la sesión del portal ni muestra datos de terceros. Trato de usted, como el correo
  * oficial de La Mundial. Pensada primero para el móvil; en escritorio, banda de marca y
  * tarjeta más ancha. Animaciones solo en CSS y apagadas con `prefers-reduced-motion`.
+ *
+ * Seguridad: el token del enlace se cambia por una sesión corta (sessionStorage, solo esta
+ * pestaña) y se quita de la barra de direcciones. La página se cierra sola por inactividad o
+ * al vencer la sesión.
  */
 export const ExpedientePublicoPage: React.FC = () => {
-  const [params, setParams] = useSearchParams();
-  const token = (params.get('t') ?? '').trim();
-  const [estado, setEstado] = useState<EstadoPagina>(() =>
-    token ? { tipo: 'cargando' } : { tipo: 'error', kind: 'enlace_invalido' },
+  const [params] = useSearchParams();
+  // El token se lee una sola vez: después se quita de la URL y ya no se usa.
+  const tokenInicial = useRef((params.get('t') ?? '').trim()).current;
+  const sesionGuardada = useRef(tokenInicial ? null : leerSesion(almacenSesion())).current;
+  const [sesion, setSesion] = useState<SesionAbierta | null>(
+    sesionGuardada ? { ...sesionGuardada, minutos: 0 } : null,
   );
+  const sesionRef = useRef<SesionAbierta | null>(sesion);
+  const [estado, setEstado] = useState<EstadoPagina>(() =>
+    tokenInicial || sesionGuardada ? { tipo: 'cargando' } : { tipo: 'acceso' },
+  );
+  const ultimaActividad = useRef(Date.now());
+  const vencimientoGet = useRef<string | null>(null);
+  const [segundosAviso, setSegundosAviso] = useState<number | null>(null);
 
   useEffect(() => {
     const anterior = document.title;
@@ -94,44 +134,147 @@ export const ExpedientePublicoPage: React.FC = () => {
     };
   }, []);
 
-  const cargar = useCallback(
-    async (silencioso = false) => {
-      if (!token) {
-        setEstado({ tipo: 'error', kind: 'enlace_invalido' });
-        return;
-      }
-      if (!silencioso) setEstado({ tipo: 'cargando' });
-      try {
-        const data = await obtenerExpedientePublico(token);
-        setEstado({ tipo: 'listo', data });
-      } catch (err) {
-        setEstado({ tipo: 'error', kind: isExpedientesError(err) ? err.kind : 'servidor' });
-      }
-    },
-    [token],
-  );
-
-  useEffect(() => {
-    void cargar();
-  }, [cargar]);
-
-  // Consulta silenciosa: si falla, se deja la pantalla como está.
   const sondeos = useRef<number[]>([]);
   const limpiarSondeos = () => {
     sondeos.current.forEach((t) => window.clearTimeout(t));
     sondeos.current = [];
   };
   useEffect(() => limpiarSondeos, []);
+
+  /** Cierre por seguridad: no queda sesión ni datos del asegurado en pantalla ni en memoria. */
+  const cerrar = useCallback(() => {
+    limpiarSondeos();
+    borrarSesion(almacenSesion());
+    sesionRef.current = null;
+    vencimientoGet.current = null;
+    setSesion(null);
+    setSegundosAviso(null);
+    setEstado({ tipo: 'cerrada' });
+  }, []);
+
+  /** Un error de la llamada decide la pantalla: cierre, «ya recibimos» o pantalla de error. */
+  const manejarError = useCallback(
+    (kind: ExpedientesErrorKind) => {
+      if (kind === 'sesion_vencida') cerrar();
+      else if (kind === 'enlace_usado') {
+        limpiarSondeos();
+        borrarSesion(almacenSesion());
+        sesionRef.current = null;
+        setSesion(null);
+        setEstado({ tipo: 'consumido' });
+      } else setEstado({ tipo: 'error', kind });
+    },
+    [cerrar],
+  );
+
+  const aceptarSesion = useCallback((s: SesionAbierta) => {
+    guardarSesion(almacenSesion(), { sesion: s.sesion, expiraEn: s.expiraEn });
+    sesionRef.current = s;
+    ultimaActividad.current = Date.now();
+    setSesion(s);
+  }, []);
+
+  // Con ?t=: se cambia por la sesión y se quita de la URL sin recargar.
+  const intercambio = useRef(false);
+  useEffect(() => {
+    if (!tokenInicial || intercambio.current) return;
+    intercambio.current = true;
+    abrirSesionPublica(tokenInicial)
+      .then((s) => {
+        aceptarSesion(s);
+        const url = new URL(window.location.href);
+        url.searchParams.delete('t');
+        window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+      })
+      .catch((err) => manejarError(isExpedientesError(err) ? err.kind : 'servidor'));
+  }, [tokenInicial, aceptarSesion, manejarError]);
+
+  const cargar = useCallback(
+    async (silencioso = false) => {
+      const actual = sesionRef.current;
+      if (!actual) return;
+      if (!silencioso) setEstado({ tipo: 'cargando' });
+      try {
+        const data = await obtenerExpedientePublico(actual.sesion);
+        if (sesionRef.current?.sesion !== actual.sesion) return;
+        vencimientoGet.current = data.sesionExpiraEn ?? null;
+        setEstado({ tipo: 'listo', data });
+      } catch (err) {
+        manejarError(isExpedientesError(err) ? err.kind : 'servidor');
+      }
+    },
+    [manejarError],
+  );
+
+  useEffect(() => {
+    if (sesion) void cargar();
+    // Solo cuando cambia la sesión (nueva); no en cada render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sesion?.sesion]);
+
+  // Consulta silenciosa tras subir: si falla, se deja la pantalla como está (salvo sesión vencida).
   const sondear = useCallback(() => {
     limpiarSondeos();
     sondeos.current = SONDEOS_MS.map((ms) =>
       window.setTimeout(() => {
-        obtenerExpedientePublico(token)
-          .then((data) => setEstado({ tipo: 'listo', data }))
-          .catch(() => undefined);
+        const actual = sesionRef.current;
+        if (!actual) return;
+        obtenerExpedientePublico(actual.sesion)
+          .then((data) => {
+            if (sesionRef.current?.sesion === actual.sesion) setEstado({ tipo: 'listo', data });
+          })
+          .catch((err) => {
+            if (isExpedientesError(err) && err.kind === 'sesion_vencida') cerrar();
+          });
       }, ms),
     );
-  }, [token]);
+  }, [cerrar]);
+
+  // Actividad del usuario: tocar, teclear o hacer scroll reinicia el reloj de inactividad.
+  const hayAviso = segundosAviso !== null;
+  useEffect(() => {
+    if (!sesion) return;
+    const marcar = () => {
+      if (!hayAviso) ultimaActividad.current = Date.now();
+    };
+    const eventos = ['pointerdown', 'keydown', 'scroll', 'touchstart'] as const;
+    eventos.forEach((e) => window.addEventListener(e, marcar, { passive: true, capture: true }));
+    return () => eventos.forEach((e) => window.removeEventListener(e, marcar, true));
+  }, [sesion, hayAviso]);
+
+  // Reloj de cierre: inactividad o vencimiento de la sesión, lo que ocurra primero.
+  useEffect(() => {
+    if (!sesion) return;
+    const revisar = () => {
+      const ahora = Date.now();
+      const plan = planCierre(
+        ultimaActividad.current,
+        INACTIVIDAD_MS,
+        AVISO_CIERRE_MS,
+        vencimientoMasCercano(sesionRef.current?.expiraEn, vencimientoGet.current),
+      );
+      if (ahora >= plan.cierraEn) cerrar();
+      else if (plan.avisaEn !== null && ahora >= plan.avisaEn) {
+        setSegundosAviso(Math.max(1, Math.ceil((plan.cierraEn - ahora) / 1000)));
+      } else setSegundosAviso(null);
+    };
+    const id = window.setInterval(revisar, 1000);
+    const alVolver = () => {
+      if (document.visibilityState === 'visible') revisar();
+    };
+    document.addEventListener('visibilitychange', alVolver);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', alVolver);
+    };
+  }, [sesion, cerrar]);
+
+  const seguirAqui = () => {
+    ultimaActividad.current = Date.now();
+    setSegundosAviso(null);
+  };
+
+  const sinSesion = estado.tipo === 'acceso';
 
   return (
     <div className="mx-pub mxp">
@@ -144,41 +287,103 @@ export const ExpedientePublicoPage: React.FC = () => {
 
       <div className="mxp-wrap">
         <main className="mx-pub-card mxp-card" aria-live="polite">
-          {/* Sin enlace: ingreso por cédula + código al correo registrado. */}
-          {!token && (
+          {/* Sin enlace ni sesión: ingreso por cédula + código al correo registrado. */}
+          {sinSesion && (
             <AccesoCedula
-              onAcceso={(t) => {
+              onAcceso={(s) => {
                 setEstado({ tipo: 'cargando' });
-                setParams({ t }, { replace: true });
+                aceptarSesion(s);
               }}
             />
           )}
-          {token && estado.tipo === 'cargando' && <CargandoPublico />}
-          {token && estado.tipo === 'error' && (
+          {estado.tipo === 'cargando' && <CargandoPublico />}
+          {estado.tipo === 'cerrada' && <PantallaCierre />}
+          {estado.tipo === 'consumido' && <PantallaRecibido />}
+          {estado.tipo === 'error' && (
             <PantallaError
               kind={estado.kind}
-              onReintentar={() => void cargar()}
-              onIngresarConCedula={() => setParams({}, { replace: true })}
+              onReintentar={() => {
+                if (sesionRef.current) void cargar();
+                else window.location.reload();
+              }}
+              onIngresarConCedula={() => {
+                borrarSesion(almacenSesion());
+                sesionRef.current = null;
+                setSesion(null);
+                setEstado({ tipo: 'acceso' });
+              }}
             />
           )}
-          {token && estado.tipo === 'listo' && (
+          {estado.tipo === 'listo' && sesion && (
             <Expediente
-              token={token}
+              sesion={sesion.sesion}
               data={estado.data}
               onSubido={async () => {
                 await cargar(true);
                 sondear();
               }}
-              onEnlaceCaido={(kind) => setEstado({ tipo: 'error', kind })}
+              onRefrescar={() => cargar(true)}
+              onActividad={() => {
+                ultimaActividad.current = Date.now();
+              }}
+              onError={manejarError}
             />
           )}
         </main>
+
+        {sesion && segundosAviso !== null && (
+          <div className="mx-aviso mx-aviso--warn mxp-aviso-cierre" role="alert">
+            <Clock size={18} aria-hidden className="shrink-0 mt-0.5" />
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold">
+                Por seguridad, cerraremos la página en {segundosAviso} s si no hay actividad.
+              </p>
+              <button type="button" className="mx-btn mx-btn--primary mt-2" onClick={seguirAqui}>
+                Seguir aquí
+              </button>
+            </div>
+          </div>
+        )}
 
         <p className="mx-pub-pie">¿Tiene dudas? Comuníquese con su asesor de seguros.</p>
       </div>
     </div>
   );
 };
+
+/** Cierre por seguridad: no muestra nombre, póliza ni requisitos. */
+function PantallaCierre() {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    ref.current?.focus();
+  }, []);
+  return (
+    <div ref={ref} tabIndex={-1} className="mxp-error mxp-entra mxp-foco" role="alert" aria-live="assertive">
+      <span className="mxp-error-icono is-ambar" aria-hidden>
+        <ShieldCheck size={30} />
+      </span>
+      <p className="mxp-error-titulo">Por seguridad, cerramos la página.</p>
+      <p className="mxp-error-texto">Abre de nuevo el enlace que te enviamos por correo.</p>
+    </div>
+  );
+}
+
+/** El enlace ya cumplió su función: estado final positivo. */
+function PantallaRecibido() {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    ref.current?.focus();
+  }, []);
+  return (
+    <div ref={ref} tabIndex={-1} className="mxp-error mxp-entra mxp-foco" role="status" aria-live="polite">
+      <span className="mxp-error-icono is-verde" aria-hidden>
+        <CheckCircle2 size={30} />
+      </span>
+      <p className="mxp-error-titulo">Ya recibimos tus documentos.</p>
+      <p className="mxp-error-texto">No necesitas hacer nada más.</p>
+    </div>
+  );
+}
 
 function CargandoPublico() {
   return (
@@ -317,15 +522,19 @@ function Avance({ aprobados, total }: { aprobados: number; total: number }) {
 }
 
 function Expediente({
-  token,
+  sesion,
   data,
   onSubido,
-  onEnlaceCaido,
+  onRefrescar,
+  onActividad,
+  onError,
 }: {
-  token: string;
+  sesion: string;
   data: ExpedientePublico;
   onSubido: () => Promise<void>;
-  onEnlaceCaido: (kind: ExpedientesErrorKind) => void;
+  onRefrescar: () => Promise<void>;
+  onActividad: () => void;
+  onError: (kind: ExpedientesErrorKind) => void;
 }) {
   const [aviso, setAviso] = useState('');
   const [recien, setRecien] = useState<string | null>(null);
@@ -362,14 +571,14 @@ function Expediente({
     return () => window.clearTimeout(t);
   }, [recien]);
 
-  const trasSubir = async (tipo: string, nombreDoc: string) => {
+  const trasSubir = async (tipo: string, nombreDoc: string, res?: ResultadoCargaPublica) => {
     await onSubido();
     const doc =
       nombreDoc === nombreDoc.toUpperCase()
         ? nombreDoc
         : nombreDoc.charAt(0).toLowerCase() + nombreDoc.slice(1);
     setRecien(tipo);
-    setAviso(`Recibimos su ${doc}. ¡Gracias!`);
+    setAviso(res?.enRevision ? TEXTO_REVISION : `Recibimos su ${doc}. ¡Gracias!`);
   };
 
   return (
@@ -428,13 +637,15 @@ function Expediente({
               <DocumentoPendiente
                 key={r.tipo}
                 indice={i}
-                token={token}
+                sesion={sesion}
                 req={r}
                 producto={r.producto ?? data.producto}
-                onSubido={() =>
-                  trasSubir(r.tipo, etiquetaRequisito(r.tipo, r.producto ?? data.producto, r.label))
+                onSubido={(res) =>
+                  trasSubir(r.tipo, etiquetaRequisito(r.tipo, r.producto ?? data.producto, r.label), res)
                 }
-                onEnlaceCaido={onEnlaceCaido}
+                onRefrescar={onRefrescar}
+                onActividad={onActividad}
+                onError={onError}
               />
             ))}
           </ul>
@@ -506,21 +717,28 @@ function CheckAnimado({ grande = false }: { grande?: boolean }) {
 
 function DocumentoPendiente({
   indice,
-  token,
+  sesion,
   req,
   producto,
   onSubido,
-  onEnlaceCaido,
+  onRefrescar,
+  onActividad,
+  onError,
 }: {
   indice: number;
-  token: string;
+  sesion: string;
   req: Requisito;
   producto: string | null;
-  onSubido: () => Promise<void>;
-  onEnlaceCaido: (kind: ExpedientesErrorKind) => void;
+  onSubido: (r: ResultadoCargaPublica) => Promise<void>;
+  onRefrescar: () => Promise<void>;
+  onActividad: () => void;
+  onError: (kind: ExpedientesErrorKind) => void;
 }) {
   const [pct, setPct] = useState<number | null>(null);
   const [listo, setListo] = useState(false);
+  const [enRevisionIA, setEnRevisionIA] = useState(false);
+  const [demora, setDemora] = useState(false);
+  const enCurso = useRef(false);
   const [archivo, setArchivo] = useState('');
   const [error, setError] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
@@ -541,27 +759,50 @@ function DocumentoPendiente({
   }, [listo]);
 
   const subir = async (file: File | undefined) => {
-    if (!file) return;
+    if (!file || enCurso.current) return;
     const problema = problemaDeArchivo(file);
     if (problema) {
       setError(problema);
       if (inputRef.current) inputRef.current.value = '';
       return;
     }
+    enCurso.current = true;
     setError('');
+    setDemora(false);
     setArchivo(file.name);
     setPct(0);
+    onActividad();
     try {
-      await subirDocumentoPublico(token, req.tipo, file, setPct);
+      const res = await subirDocumentoPublico(sesion, req.tipo, file, (p) => {
+        onActividad();
+        setPct(p);
+      });
+      if (res.enlaceConsumido) {
+        onError('enlace_usado');
+        return;
+      }
       // Check animado mientras la página trae el nuevo estado; luego la tarjeta pasa a «Ya recibimos».
+      setEnRevisionIA(res.enRevision);
       setListo(true);
       setPct(null);
-      void onSubido();
+      void onSubido(res);
     } catch (err) {
       setPct(null);
       const kind = isExpedientesError(err) ? err.kind : 'servidor';
-      if (kind === 'enlace_vencido' || kind === 'enlace_invalido') {
-        onEnlaceCaido(kind);
+      if (
+        kind === 'enlace_vencido' ||
+        kind === 'enlace_invalido' ||
+        kind === 'enlace_usado' ||
+        kind === 'sesion_vencida'
+      ) {
+        onError(kind);
+        return;
+      }
+      if (kind === 'demora') {
+        // El documento pudo llegar: se muestra el aviso y se vuelve a pedir la lista.
+        setDemora(true);
+        setError(isExpedientesError(err) ? err.message : '');
+        void onRefrescar();
         return;
       }
       setError(
@@ -574,6 +815,7 @@ function DocumentoPendiente({
               : 'No pudimos recibir el archivo. Intente de nuevo en unos minutos.',
       );
     } finally {
+      enCurso.current = false;
       if (inputRef.current) inputRef.current.value = '';
     }
   };
@@ -622,8 +864,8 @@ function DocumentoPendiente({
       )}
 
       {listo ? (
-        <p className="mxp-listo" role="status">
-          ¡Listo! Recibimos su archivo. Lo estamos revisando.
+        <p className="mxp-listo" role="status" aria-live="polite">
+          {enRevisionIA ? TEXTO_REVISION : '¡Listo! Recibimos su archivo. Lo estamos revisando.'}
         </p>
       ) : (
         <>
@@ -636,7 +878,11 @@ function DocumentoPendiente({
             ) : (
               <Camera size={20} aria-hidden />
             )}
-            {subiendo ? `Enviando… ${pct} %` : repetir ? 'Subir de nuevo' : 'Subir foto o PDF'}
+            {subiendo
+              ? (pct ?? 0) >= 100
+                ? 'Enviado. Esperando confirmación…'
+                : `Enviando… ${pct} %`
+              : repetir ? 'Subir de nuevo' : 'Subir foto o PDF'}
             <input
               ref={inputRef}
               type="file"
@@ -669,8 +915,16 @@ function DocumentoPendiente({
         </div>
       )}
       {error && (
-        <p className="mx-aviso mx-aviso--error" role="alert">
-          <AlertCircle size={16} aria-hidden className="shrink-0 mt-0.5" />
+        <p
+          className={`mx-aviso ${demora ? 'mx-aviso--warn' : 'mx-aviso--error'}`}
+          role={demora ? 'status' : 'alert'}
+          aria-live={demora ? 'polite' : 'assertive'}
+        >
+          {demora ? (
+            <Clock size={16} aria-hidden className="shrink-0 mt-0.5" />
+          ) : (
+            <AlertCircle size={16} aria-hidden className="shrink-0 mt-0.5" />
+          )}
           <span>{error}</span>
         </p>
       )}
