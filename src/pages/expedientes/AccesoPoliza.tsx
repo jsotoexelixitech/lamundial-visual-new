@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { FileSearch, Loader2 } from 'lucide-react';
 import {
+  abrirSesionPublica,
   accederConPolizaOPlaca,
   accesoPolizaDisponible,
   isExpedientesError,
   TIPOS_DOCUMENTO_ACCESO,
+  type SesionAbierta,
   type TipoDocumentoAcceso,
 } from '@/lib/expedientes-api';
 
@@ -19,9 +21,9 @@ function mensajeDe(err: unknown): string {
 
 /**
  * Ingreso sin código al correo: documento de identidad + número de póliza o placa del vehículo.
- * Al coincidir, `onAcceso` recibe el token del mismo enlace temporal que entrega el código.
+ * Al coincidir, el token del enlace temporal se cambia por una sesión corta y `onAcceso` la recibe.
  */
-export function AccesoPoliza({ onAcceso }: { onAcceso: (token: string) => void }) {
+export function AccesoPoliza({ onAcceso }: { onAcceso: (sesion: SesionAbierta) => void }) {
   const [tipoDoc, setTipoDoc] = useState<TipoDocumentoAcceso>('V');
   const [documento, setDocumento] = useState('');
   const [poliza, setPoliza] = useState('');
@@ -50,7 +52,8 @@ export function AccesoPoliza({ onAcceso }: { onAcceso: (token: string) => void }
         poliza: poliza.trim() || undefined,
         placa: placa.trim() || undefined,
       });
-      onAcceso(r.token);
+      // El token del enlace de 60 minutos no se queda en la URL: se cambia por una sesión corta.
+      onAcceso(await abrirSesionPublica(r.token));
     } catch (err) {
       setError(mensajeDe(err));
     } finally {
@@ -154,7 +157,7 @@ export function AccesoPoliza({ onAcceso }: { onAcceso: (token: string) => void }
 }
 
 /** Página /expediente/poliza: solo muestra el formulario si el backend lo tiene encendido. */
-export function AccesoPolizaGuardado({ onAcceso }: { onAcceso: (token: string) => void }) {
+export function AccesoPolizaGuardado({ onAcceso }: { onAcceso: (sesion: SesionAbierta) => void }) {
   const [estado, setEstado] = useState<'cargando' | 'si' | 'no'>('cargando');
   useEffect(() => {
     let vivo = true;

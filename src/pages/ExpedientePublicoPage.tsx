@@ -304,7 +304,16 @@ export const ExpedientePublicoPage: React.FC = () => {
             />
           )}
           {estado.tipo === 'cargando' && <CargandoPublico />}
-          {estado.tipo === 'cerrada' && <PantallaCierre onIngresarConCedula={irACedula} />}
+          {estado.tipo === 'cerrada' && (
+            <PantallaCierre
+              onIngresarConCedula={irACedula}
+              etiquetaAcceso={
+                modo === 'poliza'
+                  ? 'Ingresar de nuevo con su cédula y póliza o placa'
+                  : '¿No tiene el enlace? Ingrese con su cédula'
+              }
+            />
+          )}
           {estado.tipo === 'consumido' && <PantallaRecibido />}
           {estado.tipo === 'error' && (
             <PantallaError
@@ -354,7 +363,13 @@ export const ExpedientePublicoPage: React.FC = () => {
 };
 
 /** Cierre por seguridad: no muestra nombre, póliza ni requisitos. */
-function PantallaCierre({ onIngresarConCedula }: { onIngresarConCedula: () => void }) {
+function PantallaCierre({
+  onIngresarConCedula,
+  etiquetaAcceso,
+}: {
+  onIngresarConCedula: () => void;
+  etiquetaAcceso: string;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     ref.current?.focus();
@@ -368,7 +383,7 @@ function PantallaCierre({ onIngresarConCedula }: { onIngresarConCedula: () => vo
       <p className="mxp-error-texto">Abra de nuevo el enlace que le enviamos por correo.</p>
       <button type="button" className="mx-btn mx-btn--ghost mxp-ir-cedula" onClick={onIngresarConCedula}>
         <KeyRound size={16} aria-hidden />
-        ¿No tiene el enlace? Ingrese con su cédula
+        {etiquetaAcceso}
       </button>
     </div>
   );
