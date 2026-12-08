@@ -283,6 +283,11 @@ export const ExpedientePublicoPage: React.FC<{ modo?: 'codigo' | 'poliza' }> = (
   };
 
   const sinSesion = estado.tipo === 'acceso';
+  // El botón de volver a entrar lleva al acceso de esta ruta (póliza o placa, o cédula + código).
+  const etiquetaAcceso =
+    modo === 'poliza'
+      ? 'Ingresar de nuevo con su cédula y póliza o placa'
+      : '¿No tiene el enlace? Ingrese con su cédula';
 
   return (
     <div className="mx-pub mxp">
@@ -314,14 +319,7 @@ export const ExpedientePublicoPage: React.FC<{ modo?: 'codigo' | 'poliza' }> = (
           )}
           {estado.tipo === 'cargando' && <CargandoPublico />}
           {estado.tipo === 'cerrada' && (
-            <PantallaCierre
-              onIngresarConCedula={irACedula}
-              etiquetaAcceso={
-                modo === 'poliza'
-                  ? 'Ingresar de nuevo con su cédula y póliza o placa'
-                  : '¿No tiene el enlace? Ingrese con su cédula'
-              }
-            />
+            <PantallaCierre onIngresarConCedula={irACedula} etiquetaAcceso={etiquetaAcceso} />
           )}
           {estado.tipo === 'consumido' && <PantallaRecibido />}
           {estado.tipo === 'error' && (
@@ -332,6 +330,7 @@ export const ExpedientePublicoPage: React.FC<{ modo?: 'codigo' | 'poliza' }> = (
                 else window.location.reload();
               }}
               onIngresarConCedula={irACedula}
+              etiquetaAcceso={etiquetaAcceso}
             />
           )}
           {estado.tipo === 'listo' && sesion && (
@@ -441,10 +440,13 @@ function PantallaError({
   kind,
   onReintentar,
   onIngresarConCedula,
+  etiquetaAcceso = '¿No tiene el enlace? Ingrese con su cédula',
 }: {
   kind: ExpedientesErrorKind;
   onReintentar: () => void;
   onIngresarConCedula?: () => void;
+  /** En /expediente/poliza el acceso es con cédula y póliza o placa. */
+  etiquetaAcceso?: string;
 }) {
   let titulo = 'No pudimos abrir su expediente';
   let texto = 'Intente de nuevo en unos minutos.';
@@ -498,7 +500,7 @@ function PantallaError({
           onClick={onIngresarConCedula}
         >
           <KeyRound size={16} aria-hidden />
-          ¿No tiene el enlace? Ingrese con su cédula
+          {etiquetaAcceso}
         </button>
       )}
     </div>
