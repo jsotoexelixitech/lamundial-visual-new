@@ -57,7 +57,7 @@ const RESALTE_MS = 6_000;
 const INACTIVIDAD_MS = 10 * 60_000;
 /** Aviso antes del cierre por inactividad. */
 const AVISO_CIERRE_MS = 60_000;
-const TEXTO_REVISION = 'Recibido. Lo estamos revisando; si algo no está claro te escribiremos al correo.';
+const TEXTO_REVISION = 'Recibido. Lo estamos revisando; si algo no está claro le escribiremos al correo.';
 
 function almacenSesion(): Storage | null {
   try {
@@ -275,6 +275,13 @@ export const ExpedientePublicoPage: React.FC<{ modo?: 'codigo' | 'poliza' }> = (
     setSegundosAviso(null);
   };
 
+  const irACedula = () => {
+    borrarSesion(almacenSesion());
+    sesionRef.current = null;
+    setSesion(null);
+    setEstado({ tipo: 'acceso' });
+  };
+
   const sinSesion = estado.tipo === 'acceso';
 
   return (
@@ -306,7 +313,7 @@ export const ExpedientePublicoPage: React.FC<{ modo?: 'codigo' | 'poliza' }> = (
             />
           )}
           {estado.tipo === 'cargando' && <CargandoPublico />}
-          {estado.tipo === 'cerrada' && <PantallaCierre />}
+          {estado.tipo === 'cerrada' && <PantallaCierre onIngresarConCedula={irACedula} />}
           {estado.tipo === 'consumido' && <PantallaRecibido />}
           {estado.tipo === 'error' && (
             <PantallaError
@@ -315,12 +322,7 @@ export const ExpedientePublicoPage: React.FC<{ modo?: 'codigo' | 'poliza' }> = (
                 if (sesionRef.current) void cargar();
                 else window.location.reload();
               }}
-              onIngresarConCedula={() => {
-                borrarSesion(almacenSesion());
-                sesionRef.current = null;
-                setSesion(null);
-                setEstado({ tipo: 'acceso' });
-              }}
+              onIngresarConCedula={irACedula}
             />
           )}
           {estado.tipo === 'listo' && sesion && (
@@ -361,7 +363,7 @@ export const ExpedientePublicoPage: React.FC<{ modo?: 'codigo' | 'poliza' }> = (
 };
 
 /** Cierre por seguridad: no muestra nombre, póliza ni requisitos. */
-function PantallaCierre() {
+function PantallaCierre({ onIngresarConCedula }: { onIngresarConCedula: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     ref.current?.focus();
@@ -372,7 +374,11 @@ function PantallaCierre() {
         <ShieldCheck size={30} />
       </span>
       <p className="mxp-error-titulo">Por seguridad, cerramos la página.</p>
-      <p className="mxp-error-texto">Abre de nuevo el enlace que te enviamos por correo.</p>
+      <p className="mxp-error-texto">Abra de nuevo el enlace que le enviamos por correo.</p>
+      <button type="button" className="mx-btn mx-btn--ghost mxp-ir-cedula" onClick={onIngresarConCedula}>
+        <KeyRound size={16} aria-hidden />
+        ¿No tiene el enlace? Ingrese con su cédula
+      </button>
     </div>
   );
 }
@@ -388,8 +394,8 @@ function PantallaRecibido() {
       <span className="mxp-error-icono is-verde" aria-hidden>
         <CheckCircle2 size={30} />
       </span>
-      <p className="mxp-error-titulo">Ya recibimos tus documentos.</p>
-      <p className="mxp-error-texto">No necesitas hacer nada más.</p>
+      <p className="mxp-error-titulo">Ya recibimos sus documentos.</p>
+      <p className="mxp-error-texto">No necesita hacer nada más.</p>
     </div>
   );
 }
