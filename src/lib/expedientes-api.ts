@@ -86,6 +86,8 @@ export interface Requisito {
   motivo?: string | null;
   /** Ruta o id del archivo en OCR (`documentos.<tipo>.ref` del registro de emisión). */
   ref?: string | null;
+  /** URL firmada y temporal para ver el archivo (Nexus); si falta se usa `ref`. */
+  urlFirmada?: string | null;
   /** Solo en el enlace público: producto de la póliza que pide este documento. */
   producto?: string | null;
   /** Validación automática con IA (null si todavía no se analizó). */
@@ -640,6 +642,19 @@ function estadoDe(v: unknown): string {
 }
 
 /** `ref` del archivo: en el requisito (ref/url/file.url) o en el mapa `documentos` del detalle. */
+function urlFirmadaDe(r: Record<string, unknown>, documentos?: Record<string, unknown>): string | null {
+  const archivo = (r.file ?? r.archivo) as { urlFirmada?: unknown } | undefined;
+  const doc = documentos?.[String(r.tipo ?? '')] as
+    | { urlFirmada?: unknown; file?: { urlFirmada?: unknown } }
+    | undefined;
+  return (
+    texto(r.urlFirmada) ??
+    texto(archivo?.urlFirmada) ??
+    texto(doc?.urlFirmada) ??
+    texto(doc?.file?.urlFirmada)
+  );
+}
+
 function refDe(r: Record<string, unknown>, documentos?: Record<string, unknown>): string | null {
   const archivo = (r.file ?? r.archivo) as { url?: unknown } | undefined;
   const doc = documentos?.[String(r.tipo ?? '')] as
@@ -723,6 +738,7 @@ function normalizarRequisitos(raw: unknown, documentos?: unknown): Requisito[] {
       estado: estadoDe(r.estado),
       motivo: typeof r.motivo === 'string' ? r.motivo : null,
       ref: refDe(r, docs),
+      urlFirmada: urlFirmadaDe(r, docs),
       diagnostico: normalizarDiagnostico(r),
       actor: texto(r.actor) ?? texto(r.validadoPor),
     }));

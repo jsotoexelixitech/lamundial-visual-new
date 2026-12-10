@@ -529,7 +529,7 @@ function TarjetaDocumento({
     : req.estado === 'faltante'
       ? 'No cargado'
       : 'Sin información de carga';
-  const url = urlDocumento(req.ref);
+  const url = urlDocumento(req.ref, req.urlFirmada);
   const motivoOk = motivo.trim().length >= MOTIVO_MIN;
   const confianza = nivelConfianza(diag?.confianza);
   const manual = !!actor && !esActorIa(actor);

@@ -1,5 +1,6 @@
 // Etiquetas y formato del monitor de expedientes (sin componentes).
 import { portalConfig } from '@/lib/portal-config';
+import { resolverUrlFirmada } from './url-firmada';
 import type {
   AlcanceExclusion,
   CategoriaIncompleto,
@@ -384,7 +385,10 @@ function origenOcr(): string {
  * host del módulo OCR del ambiente (VITE_PORTAL_OCR_URL). Si `ref` es solo un id (sin ruta),
  * no hay enlace.
  */
-export function urlDocumento(ref?: string | null): string | null {
+export function urlDocumento(ref?: string | null, urlFirmada?: string | null): string | null {
+  // Si Nexus entregó URL firmada (vence en minutos) se usa; si no, la URL de siempre.
+  const firmada = resolverUrlFirmada(urlFirmada, origenOcr());
+  if (firmada) return firmada;
   const trimmed = (ref ?? '').trim();
   if (!trimmed) return null;
 
