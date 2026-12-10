@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Loader2, Mail, RefreshCw, ShieldCheck } from 'lucide-react';
 import {
+  abrirSesionPublica,
   isExpedientesError,
+  type SesionAbierta,
   solicitarCodigoAcceso,
   TIPOS_DOCUMENTO_ACCESO,
   verificarCodigoAcceso,
@@ -15,6 +17,7 @@ type Paso =
 function mensajeDe(err: unknown): string {
   if (isExpedientesError(err)) {
     if (err.kind === 'red') return 'No hay conexión. Revise su conexión a internet e intente de nuevo.';
+    if (err.kind === 'enlace_usado') return 'Ya recibimos sus documentos. No necesita hacer nada más.';
     if (err.kind === 'apagado') return 'Por ahora no podemos atenderle por aquí. Intente de nuevo más tarde.';
     if (err.kind === 'validacion' && err.message) return err.message;
   }
@@ -30,10 +33,10 @@ function mmss(seg: number): string {
 /**
  * Ingreso del asegurado sin el enlace del correo: documento de identidad y luego un código de
  * 6 dígitos que llega al correo registrado en su póliza. La cédula sola no muestra nada: la
- * respuesta es la misma existan o no pólizas. Al validar, `onAcceso` recibe el token del
- * enlace temporal y la página muestra el expediente como con el enlace del correo.
+ * respuesta es la misma existan o no pólizas. Al validar, el token se cambia por una sesión
+ * corta y `onAcceso` la recibe: la página muestra el expediente como con el enlace del correo.
  */
-export function AccesoCedula({ onAcceso }: { onAcceso: (token: string) => void }) {
+export function AccesoCedula({ onAcceso }: { onAcceso: (sesion: SesionAbierta) => void }) {
   const [paso, setPaso] = useState<Paso>({ tipo: 'documento' });
   const [tipoDoc, setTipoDoc] = useState<TipoDocumentoAcceso>('V');
   const [documento, setDocumento] = useState('');
@@ -88,7 +91,8 @@ export function AccesoCedula({ onAcceso }: { onAcceso: (token: string) => void }
     setAviso(null);
     try {
       const r = await verificarCodigoAcceso(tipoDoc, docLimpio, codigo);
-      onAcceso(r.token);
+      // El token no se queda en la URL: se cambia por una sesión corta, igual que con el enlace.
+      onAcceso(await abrirSesionPublica(r.token));
     } catch (err) {
       setError(mensajeDe(err));
       setCodigo('');
