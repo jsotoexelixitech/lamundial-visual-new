@@ -1,9 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Loader2, Mail, RefreshCw, ShieldCheck } from 'lucide-react';
-import { AccesoPoliza } from './AccesoPoliza';
 import {
   abrirSesionPublica,
-  accesoPolizaDisponible,
   isExpedientesError,
   type SesionAbierta,
   solicitarCodigoAcceso,
@@ -47,19 +45,7 @@ export function AccesoCedula({ onAcceso }: { onAcceso: (sesion: SesionAbierta) =
   const [error, setError] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [espera, setEspera] = useState(0);
-  const [polizaHabilitada, setPolizaHabilitada] = useState(false);
-  const [modoPoliza, setModoPoliza] = useState(false);
   const codigoRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    let vivo = true;
-    void accesoPolizaDisponible().then((ok) => {
-      if (vivo) setPolizaHabilitada(ok);
-    });
-    return () => {
-      vivo = false;
-    };
-  }, []);
 
   useEffect(() => {
     if (espera <= 0) return;
@@ -115,10 +101,6 @@ export function AccesoCedula({ onAcceso }: { onAcceso: (sesion: SesionAbierta) =
       setEnviando(false);
     }
   };
-
-  if (modoPoliza && polizaHabilitada) {
-    return <AccesoPoliza onAcceso={onAcceso} onVolver={() => setModoPoliza(false)} />;
-  }
 
   if (paso.tipo === 'documento') {
     return (
@@ -182,21 +164,6 @@ export function AccesoCedula({ onAcceso }: { onAcceso: (sesion: SesionAbierta) =
           {enviando ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Mail size={16} aria-hidden />}
           Enviar código
         </button>
-        {polizaHabilitada && (
-          <div className="mxp-acceso-acciones">
-            <button
-              type="button"
-              className="mx-btn mx-btn--ghost mxp-acceso-sec"
-              disabled={enviando}
-              onClick={() => {
-                setError(null);
-                setModoPoliza(true);
-              }}
-            >
-              Con número de póliza o placa
-            </button>
-          </div>
-        )}
         <p className="mxp-acceso-nota">
           Si tiene el enlace que le enviamos por correo, también puede abrirlo directamente.
         </p>
