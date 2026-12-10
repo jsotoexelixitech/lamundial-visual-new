@@ -61,6 +61,8 @@ const SONDEOS_MS = [6_000, 15_000, 30_000, 60_000];
 const RESALTE_MS = 6_000;
 /** Sin tocar, teclear ni hacer scroll por este tiempo, la página se cierra por seguridad. */
 const INACTIVIDAD_MS = 10 * 60_000;
+/** Cada cuánto, como mucho, la actividad en pantalla renueva la sesión en el servidor. */
+const LATIDO_MS = 2 * 60_000;
 type ModoPagina = 'codigo' | 'poliza';
 
 /** Lee la vista según el modo: sin código la credencial viaja en header; con código, en la ruta. */
@@ -267,6 +269,25 @@ export const ExpedientePublicoPage: React.FC<{ modo?: ModoPagina }> = ({ modo = 
     );
   }, [cerrar, modo]);
 
+  // Sin código: la actividad en pantalla también renueva la sesión en el servidor (que mide la
+  // inactividad por sus propias peticiones). Consulta silenciosa, como mucho una cada 2 minutos.
+  const ultimoLatido = useRef(Date.now());
+  const latido = useCallback(
+    (forzar = false) => {
+      const actual = sesionRef.current;
+      if (modo !== 'poliza' || !actual) return;
+      const ahora = Date.now();
+      if (!forzar && ahora - ultimoLatido.current < LATIDO_MS) return;
+      ultimoLatido.current = ahora;
+      obtenerVista(modo, actual.sesion).catch((err) => {
+        if (isExpedientesError(err) && err.kind === 'sesion_vencida' && sesionRef.current?.sesion === actual.sesion) {
+          cerrar(false);
+        }
+      });
+    },
+    [cerrar, modo],
+  );
+
   // Actividad del usuario: tocar, teclear o hacer scroll reinicia el reloj de inactividad.
   const hayAviso = segundosAviso !== null;
   useEffect(() => {
@@ -275,13 +296,14 @@ export const ExpedientePublicoPage: React.FC<{ modo?: ModoPagina }> = ({ modo = 
       if (!hayAviso) {
         ultimaActividad.current = Date.now();
         if (modo === 'poliza') anotarActividad(almacenSesion(), ultimaActividad.current);
+        latido();
       }
     };
     // `change` también cuenta: elegir un archivo es actividad.
     const eventos = ['pointerdown', 'keydown', 'scroll', 'touchstart', 'change'] as const;
     eventos.forEach((e) => window.addEventListener(e, marcar, { passive: true, capture: true }));
     return () => eventos.forEach((e) => window.removeEventListener(e, marcar, true));
-  }, [sesion, hayAviso, modo]);
+  }, [sesion, hayAviso, modo, latido]);
 
   // Reloj de cierre: inactividad o vencimiento de la sesión, lo que ocurra primero.
   useEffect(() => {
@@ -313,6 +335,7 @@ export const ExpedientePublicoPage: React.FC<{ modo?: ModoPagina }> = ({ modo = 
   const seguirAqui = () => {
     ultimaActividad.current = Date.now();
     if (modo === 'poliza') anotarActividad(almacenSesion(), ultimaActividad.current);
+    latido(true);
     setSegundosAviso(null);
   };
 
@@ -388,6 +411,7 @@ export const ExpedientePublicoPage: React.FC<{ modo?: ModoPagina }> = ({ modo = 
               onActividad={() => {
                 ultimaActividad.current = Date.now();
                 if (modo === 'poliza') anotarActividad(almacenSesion(), ultimaActividad.current);
+                latido();
               }}
               onError={manejarError}
             />
