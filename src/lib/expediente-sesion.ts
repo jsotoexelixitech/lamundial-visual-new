@@ -9,6 +9,10 @@ export interface SesionPublica {
   sesion: string;
   /** ISO. */
   expiraEn: string;
+  /** `poliza` = acceso sin código (credencial por header). Ausente = flujo con código/enlace. */
+  modo?: 'poliza';
+  /** ms epoch de la última actividad: tras recargar (F5) el reloj de inactividad NO se reinicia. */
+  ultimaActividad?: number;
 }
 
 type Almacen = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
@@ -28,7 +32,14 @@ export function leerSesion(almacen: Almacen | null | undefined, ahora = Date.now
       almacen.removeItem(CLAVE_SESION);
       return null;
     }
-    return { sesion: o.sesion, expiraEn: o.expiraEn };
+    const ua =
+      typeof o.ultimaActividad === 'number' && Number.isFinite(o.ultimaActividad) ? o.ultimaActividad : undefined;
+    return {
+      sesion: o.sesion,
+      expiraEn: o.expiraEn,
+      ...(o.modo === 'poliza' ? { modo: 'poliza' as const } : {}),
+      ...(ua !== undefined ? { ultimaActividad: ua } : {}),
+    };
   } catch {
     return null;
   }
@@ -97,4 +108,55 @@ export function clasificarErrorPublico(
   if (c === 'enlace_invalido') return 'enlace_invalido';
   if (!c && status === 410 && /utiliz|recibimos/i.test(mensaje)) return 'enlace_usado';
   return null;
+}
+
+/** Anota la última actividad en la sesión guardada (para que F5 no reinicie el reloj de inactividad). */
+export function anotarActividad(almacen: Almacen | null | undefined, ts: number): void {
+  try {
+    const crudo = almacen?.getItem(CLAVE_SESION);
+    if (!almacen || !crudo) return;
+    const o = JSON.parse(crudo) as SesionPublica;
+    almacen.setItem(CLAVE_SESION, JSON.stringify({ ...o, ultimaActividad: ts }));
+  } catch {
+    /* nada */
+  }
+}
+
+/** Texto único cuando la sesión sin código termina (inactividad, vencimiento, cierre o 401). */
+export const TEXTO_SESION_TERMINO =
+  'Su sesión terminó. Para continuar, ingrese de nuevo su cédula o RIF y su número de póliza o placa.';
+
+/** Mensajes locales del acceso por póliza o placa: nunca se muestra el texto que envía el servidor. */
+export const TEXTO_ACCESO_NO_COINCIDE =
+  'No encontramos documentos pendientes con los datos indicados. Verifique su cédula o RIF y su número de póliza o placa.';
+export const TEXTO_ACCESO_DEMASIADOS = 'Demasiados intentos. Espere unos minutos e intente de nuevo.';
+
+export type ErrorSesionPoliza =
+  | 'sesion_vencida'
+  | 'no_coincide'
+  | 'demasiados'
+  | 'tipo_no_pendiente'
+  | 'archivo_grande'
+  | 'archivo_no_valido'
+  | 'apagado';
+
+/** Clasifica un error de las rutas de sesión sin código (credencial en header). */
+export function clasificarErrorSesionPoliza(status: number | undefined, code: string): ErrorSesionPoliza | null {
+  const c = code.toLowerCase();
+  if (status === 401 || c === 'sesion_vencida') return 'sesion_vencida';
+  if (status === 429 || c === 'demasiados_intentos') return 'demasiados';
+  if (c === 'datos_no_coinciden') return 'no_coincide';
+  if (c === 'tipo_no_pendiente' || status === 409) return 'tipo_no_pendiente';
+  if (status === 413) return 'archivo_grande';
+  if (c === 'archivo_no_valido' || status === 415) return 'archivo_no_valido';
+  if (status === 422) return 'no_coincide';
+  if (status === 404 || status === 503) return 'apagado';
+  return null;
+}
+
+/** Quita `?t=` de una URL (el token jamás debe quedar en la barra ni en el historial). */
+export function urlSinToken(href: string): string {
+  const u = new URL(href, 'https://x.invalid');
+  u.searchParams.delete('t');
+  return u.pathname + u.search + u.hash;
 }
