@@ -542,7 +542,7 @@ function TarjetaDocumento({
   const sobrescrito = visual === 'sobrescrito';
   // 24-nov: el archivo guardado hoy no es el que se analizó: no se ofrece «Ver documento» como si fuera el validado.
   const archivoCambiado = req.archivoCambiado ?? null;
-  const url = archivoCambiado ? null : urlDocumento(req.ref);
+  const url = archivoCambiado ? null : urlDocumento(req.ref, req.urlFirmada);
   const rifCompartido = req.actor === 'rif_compartido';
   const motivoOk = motivo.trim().length >= MOTIVO_MIN;
   const confianza = nivelConfianza(diag?.confianza);
