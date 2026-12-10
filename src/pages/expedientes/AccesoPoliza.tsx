@@ -1,29 +1,38 @@
 import React, { useEffect, useState } from 'react';
 import { FileSearch, Loader2 } from 'lucide-react';
 import {
-  abrirSesionPublica,
-  accederConPolizaOPlaca,
+  abrirSesionPoliza,
   accesoPolizaDisponible,
   isExpedientesError,
   TIPOS_DOCUMENTO_ACCESO,
-  type SesionAbierta,
+  type SesionPoliza,
   type TipoDocumentoAcceso,
 } from '@/lib/expedientes-api';
+import { TEXTO_ACCESO_DEMASIADOS, TEXTO_ACCESO_NO_COINCIDE } from '@/lib/expediente-sesion';
 
+/** Siempre un texto local (en usted): nunca el `message` que envía el servidor. */
 function mensajeDe(err: unknown): string {
   if (isExpedientesError(err)) {
     if (err.kind === 'red') return 'No hay conexión. Revise su conexión a internet e intente de nuevo.';
     if (err.kind === 'apagado') return 'Por ahora no podemos atenderle por aquí. Intente de nuevo más tarde.';
-    if (err.kind === 'validacion' && err.message) return err.message;
+    if (err.status === 429) return TEXTO_ACCESO_DEMASIADOS;
+    if (err.kind === 'validacion') return TEXTO_ACCESO_NO_COINCIDE;
   }
   return 'No pudimos completar la solicitud. Intente de nuevo en unos minutos.';
 }
 
 /**
  * Ingreso sin código al correo: documento de identidad + número de póliza o placa del vehículo.
- * Al coincidir, el token del enlace temporal se cambia por una sesión corta y `onAcceso` la recibe.
+ * Al coincidir, el servidor crea una sesión corta (vence por inactividad) y `onAcceso` la recibe.
+ * `aviso`: texto previo (p. ej. «Su sesión terminó…») que se muestra sobre el formulario.
  */
-export function AccesoPoliza({ onAcceso }: { onAcceso: (sesion: SesionAbierta) => void }) {
+export function AccesoPoliza({
+  onAcceso,
+  aviso,
+}: {
+  onAcceso: (sesion: SesionPoliza) => void;
+  aviso?: string | null;
+}) {
   const [tipoDoc, setTipoDoc] = useState<TipoDocumentoAcceso>('V');
   const [documento, setDocumento] = useState('');
   const [poliza, setPoliza] = useState('');
@@ -46,14 +55,15 @@ export function AccesoPoliza({ onAcceso }: { onAcceso: (sesion: SesionAbierta) =
     setEnviando(true);
     setError(null);
     try {
-      const r = await accederConPolizaOPlaca({
-        tipoDoc,
-        numeroDoc: docLimpio,
-        poliza: poliza.trim() || undefined,
-        placa: placa.trim() || undefined,
-      });
-      // El token del enlace de 60 minutos no se queda en la URL: se cambia por una sesión corta.
-      onAcceso(await abrirSesionPublica(r.token));
+      // Se usa póliza o placa, nunca las dos.
+      const polizaOk = poliza.trim();
+      onAcceso(
+        await abrirSesionPoliza({
+          tipoDoc,
+          numeroDoc: docLimpio,
+          ...(polizaOk ? { poliza: polizaOk } : { placa: placa.trim() }),
+        }),
+      );
     } catch (err) {
       setError(mensajeDe(err));
     } finally {
@@ -74,6 +84,11 @@ export function AccesoPoliza({ onAcceso }: { onAcceso: (sesion: SesionAbierta) =
         <FileSearch size={30} />
       </span>
       <h1 className="mxp-error-titulo">Ingrese con su póliza o placa</h1>
+      {aviso && (
+        <p className="mxp-acceso-error" role="status">
+          {aviso}
+        </p>
+      )}
       <p className="mxp-error-texto">
         Indique su documento de identidad y el número de su póliza. Si es un seguro de vehículo, también puede usar la
         placa. Los datos deben coincidir con los de su póliza.
@@ -157,7 +172,13 @@ export function AccesoPoliza({ onAcceso }: { onAcceso: (sesion: SesionAbierta) =
 }
 
 /** Página /expediente/poliza: solo muestra el formulario si el backend lo tiene encendido. */
-export function AccesoPolizaGuardado({ onAcceso }: { onAcceso: (sesion: SesionAbierta) => void }) {
+export function AccesoPolizaGuardado({
+  onAcceso,
+  aviso,
+}: {
+  onAcceso: (sesion: SesionPoliza) => void;
+  aviso?: string | null;
+}) {
   const [estado, setEstado] = useState<'cargando' | 'si' | 'no'>('cargando');
   useEffect(() => {
     let vivo = true;
@@ -184,5 +205,5 @@ export function AccesoPolizaGuardado({ onAcceso }: { onAcceso: (sesion: SesionAb
       </div>
     );
   }
-  return <AccesoPoliza onAcceso={onAcceso} />;
+  return <AccesoPoliza onAcceso={onAcceso} aviso={aviso} />;
 }

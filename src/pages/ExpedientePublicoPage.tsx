@@ -22,9 +22,12 @@ import {
   ACCEPT_ARCHIVOS,
   MAX_ARCHIVO_MB,
   abrirSesionPublica,
+  cerrarSesionPoliza,
   isExpedientesError,
   obtenerExpedientePublico,
+  obtenerVistaSesionPoliza,
   subirDocumentoPublico,
+  subirDocumentoSesionPoliza,
   validarArchivo,
   type ExpedientePublico,
   type ExpedientesErrorKind,
@@ -33,10 +36,13 @@ import {
   type SesionAbierta,
 } from '@/lib/expedientes-api';
 import {
+  anotarActividad,
   borrarSesion,
   guardarSesion,
   leerSesion,
   planCierre,
+  TEXTO_SESION_TERMINO,
+  urlSinToken,
   vencimientoMasCercano,
 } from '@/lib/expediente-sesion';
 import {
@@ -55,6 +61,11 @@ const SONDEOS_MS = [6_000, 15_000, 30_000, 60_000];
 const RESALTE_MS = 6_000;
 /** Sin tocar, teclear ni hacer scroll por este tiempo, la página se cierra por seguridad. */
 const INACTIVIDAD_MS = 10 * 60_000;
+type ModoPagina = 'codigo' | 'poliza';
+
+/** Lee la vista según el modo: sin código la credencial viaja en header; con código, en la ruta. */
+const obtenerVista = (modo: ModoPagina, sesion: string) =>
+  modo === 'poliza' ? obtenerVistaSesionPoliza(sesion) : obtenerExpedientePublico(sesion);
 /** Aviso antes del cierre por inactividad. */
 const AVISO_CIERRE_MS = 60_000;
 const TEXTO_REVISION = 'Recibido. Lo estamos revisando; si algo no está claro le escribiremos al correo.';
@@ -111,11 +122,26 @@ type EstadoPagina =
  * pestaña) y se quita de la barra de direcciones. La página se cierra sola por inactividad o
  * al vencer la sesión.
  */
-export const ExpedientePublicoPage: React.FC<{ modo?: 'codigo' | 'poliza' }> = ({ modo = 'codigo' }) => {
+export const ExpedientePublicoPage: React.FC<{ modo?: ModoPagina }> = ({ modo = 'codigo' }) => {
   const [params] = useSearchParams();
-  // El token se lee una sola vez: después se quita de la URL y ya no se usa.
-  const tokenInicial = useRef((params.get('t') ?? '').trim()).current;
-  const sesionGuardada = useRef(tokenInicial ? null : leerSesion(almacenSesion())).current;
+  // El token se lee una sola vez y se quita de la URL ANTES de llamar al API.
+  const tokenInicial = useRef(
+    (() => {
+      const t = modo === 'codigo' ? (params.get('t') ?? '').trim() : '';
+      if (params.has('t')) window.history.replaceState(window.history.state, '', urlSinToken(window.location.href));
+      return t;
+    })(),
+  ).current;
+  // Solo se retoma la sesión guardada del mismo modo (F5 en la misma pestaña).
+  const sesionGuardada = useRef(
+    (() => {
+      if (tokenInicial) return null;
+      const g = leerSesion(almacenSesion());
+      return g && (g.modo === 'poliza') === (modo === 'poliza') ? g : null;
+    })(),
+  ).current;
+  const inactividadMs = useRef(INACTIVIDAD_MS);
+  const [aviso401, setAviso401] = useState<string | null>(null);
   const [sesion, setSesion] = useState<SesionAbierta | null>(
     sesionGuardada ? { ...sesionGuardada, minutos: 0 } : null,
   );
@@ -123,7 +149,8 @@ export const ExpedientePublicoPage: React.FC<{ modo?: 'codigo' | 'poliza' }> = (
   const [estado, setEstado] = useState<EstadoPagina>(() =>
     tokenInicial || sesionGuardada ? { tipo: 'cargando' } : { tipo: 'acceso' },
   );
-  const ultimaActividad = useRef(Date.now());
+  // Tras F5 el reloj de inactividad NO se reinicia: se retoma la última actividad guardada.
+  const ultimaActividad = useRef(sesionGuardada?.ultimaActividad ?? Date.now());
   const vencimientoGet = useRef<string | null>(null);
   const [segundosAviso, setSegundosAviso] = useState<number | null>(null);
 
@@ -143,20 +170,28 @@ export const ExpedientePublicoPage: React.FC<{ modo?: 'codigo' | 'poliza' }> = (
   useEffect(() => limpiarSondeos, []);
 
   /** Cierre por seguridad: no queda sesión ni datos del asegurado en pantalla ni en memoria. */
-  const cerrar = useCallback(() => {
-    limpiarSondeos();
-    borrarSesion(almacenSesion());
-    sesionRef.current = null;
-    vencimientoGet.current = null;
-    setSesion(null);
-    setSegundosAviso(null);
-    setEstado({ tipo: 'cerrada' });
-  }, []);
+  const cerrar = useCallback(
+    (revocar = true) => {
+      limpiarSondeos();
+      // Sin código: se revoca en el servidor (keepalive) y se vuelve al formulario con el aviso en usted.
+      if (modo === 'poliza' && revocar && sesionRef.current) cerrarSesionPoliza(sesionRef.current.sesion);
+      borrarSesion(almacenSesion());
+      sesionRef.current = null;
+      vencimientoGet.current = null;
+      setSesion(null);
+      setSegundosAviso(null);
+      if (modo === 'poliza') {
+        setAviso401(TEXTO_SESION_TERMINO);
+        setEstado({ tipo: 'acceso' });
+      } else setEstado({ tipo: 'cerrada' });
+    },
+    [modo],
+  );
 
   /** Un error de la llamada decide la pantalla: cierre, «ya recibimos» o pantalla de error. */
   const manejarError = useCallback(
     (kind: ExpedientesErrorKind) => {
-      if (kind === 'sesion_vencida') cerrar();
+      if (kind === 'sesion_vencida') cerrar(false); // el servidor ya la dio por terminada
       else if (kind === 'enlace_usado') {
         limpiarSondeos();
         borrarSesion(almacenSesion());
@@ -169,11 +204,17 @@ export const ExpedientePublicoPage: React.FC<{ modo?: 'codigo' | 'poliza' }> = (
   );
 
   const aceptarSesion = useCallback((s: SesionAbierta) => {
-    guardarSesion(almacenSesion(), { sesion: s.sesion, expiraEn: s.expiraEn });
+    guardarSesion(almacenSesion(), {
+      sesion: s.sesion,
+      expiraEn: s.expiraEn,
+      ...(modo === 'poliza' ? { modo: 'poliza' as const, ultimaActividad: Date.now() } : {}),
+    });
+    if (modo === 'poliza' && s.minutos > 0) inactividadMs.current = s.minutos * 60_000;
     sesionRef.current = s;
     ultimaActividad.current = Date.now();
+    setAviso401(null);
     setSesion(s);
-  }, []);
+  }, [modo]);
 
   // Con ?t=: se cambia por la sesión y se quita de la URL sin recargar.
   const intercambio = useRef(false);
@@ -181,12 +222,7 @@ export const ExpedientePublicoPage: React.FC<{ modo?: 'codigo' | 'poliza' }> = (
     if (!tokenInicial || intercambio.current) return;
     intercambio.current = true;
     abrirSesionPublica(tokenInicial)
-      .then((s) => {
-        aceptarSesion(s);
-        const url = new URL(window.location.href);
-        url.searchParams.delete('t');
-        window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
-      })
+      .then((s) => aceptarSesion(s))
       .catch((err) => manejarError(isExpedientesError(err) ? err.kind : 'servidor'));
   }, [tokenInicial, aceptarSesion, manejarError]);
 
@@ -196,7 +232,7 @@ export const ExpedientePublicoPage: React.FC<{ modo?: 'codigo' | 'poliza' }> = (
       if (!actual) return;
       if (!silencioso) setEstado({ tipo: 'cargando' });
       try {
-        const data = await obtenerExpedientePublico(actual.sesion);
+        const data = await obtenerVista(modo, actual.sesion);
         if (sesionRef.current?.sesion !== actual.sesion) return;
         vencimientoGet.current = data.sesionExpiraEn ?? null;
         setEstado({ tipo: 'listo', data });
@@ -204,7 +240,7 @@ export const ExpedientePublicoPage: React.FC<{ modo?: 'codigo' | 'poliza' }> = (
         manejarError(isExpedientesError(err) ? err.kind : 'servidor');
       }
     },
-    [manejarError],
+    [manejarError, modo],
   );
 
   useEffect(() => {
@@ -220,28 +256,32 @@ export const ExpedientePublicoPage: React.FC<{ modo?: 'codigo' | 'poliza' }> = (
       window.setTimeout(() => {
         const actual = sesionRef.current;
         if (!actual) return;
-        obtenerExpedientePublico(actual.sesion)
+        obtenerVista(modo, actual.sesion)
           .then((data) => {
             if (sesionRef.current?.sesion === actual.sesion) setEstado({ tipo: 'listo', data });
           })
           .catch((err) => {
-            if (isExpedientesError(err) && err.kind === 'sesion_vencida') cerrar();
+            if (isExpedientesError(err) && err.kind === 'sesion_vencida') cerrar(false);
           });
       }, ms),
     );
-  }, [cerrar]);
+  }, [cerrar, modo]);
 
   // Actividad del usuario: tocar, teclear o hacer scroll reinicia el reloj de inactividad.
   const hayAviso = segundosAviso !== null;
   useEffect(() => {
     if (!sesion) return;
     const marcar = () => {
-      if (!hayAviso) ultimaActividad.current = Date.now();
+      if (!hayAviso) {
+        ultimaActividad.current = Date.now();
+        if (modo === 'poliza') anotarActividad(almacenSesion(), ultimaActividad.current);
+      }
     };
-    const eventos = ['pointerdown', 'keydown', 'scroll', 'touchstart'] as const;
+    // `change` también cuenta: elegir un archivo es actividad.
+    const eventos = ['pointerdown', 'keydown', 'scroll', 'touchstart', 'change'] as const;
     eventos.forEach((e) => window.addEventListener(e, marcar, { passive: true, capture: true }));
     return () => eventos.forEach((e) => window.removeEventListener(e, marcar, true));
-  }, [sesion, hayAviso]);
+  }, [sesion, hayAviso, modo]);
 
   // Reloj de cierre: inactividad o vencimiento de la sesión, lo que ocurra primero.
   useEffect(() => {
@@ -250,11 +290,11 @@ export const ExpedientePublicoPage: React.FC<{ modo?: 'codigo' | 'poliza' }> = (
       const ahora = Date.now();
       const plan = planCierre(
         ultimaActividad.current,
-        INACTIVIDAD_MS,
+        inactividadMs.current,
         AVISO_CIERRE_MS,
         vencimientoMasCercano(sesionRef.current?.expiraEn, vencimientoGet.current),
       );
-      if (ahora >= plan.cierraEn) cerrar();
+      if (ahora >= plan.cierraEn) cerrar(true);
       else if (plan.avisaEn !== null && ahora >= plan.avisaEn) {
         setSegundosAviso(Math.max(1, Math.ceil((plan.cierraEn - ahora) / 1000)));
       } else setSegundosAviso(null);
@@ -272,6 +312,7 @@ export const ExpedientePublicoPage: React.FC<{ modo?: 'codigo' | 'poliza' }> = (
 
   const seguirAqui = () => {
     ultimaActividad.current = Date.now();
+    if (modo === 'poliza') anotarActividad(almacenSesion(), ultimaActividad.current);
     setSegundosAviso(null);
   };
 
@@ -300,12 +341,13 @@ export const ExpedientePublicoPage: React.FC<{ modo?: 'codigo' | 'poliza' }> = (
 
       <div className="mxp-wrap">
         <main className="mx-pub-card mxp-card" aria-live="polite">
-          {/* Sin enlace ni sesión: /expediente/poliza pide cédula + póliza o placa; el resto, cédula + código. */}
+          {/* Sin enlace ni sesión: ingreso por cédula + código al correo registrado. */}
           {sinSesion && modo === 'poliza' && (
             <AccesoPolizaGuardado
-              onAcceso={(s) => {
+              aviso={aviso401}
+              onAcceso={(r) => {
                 setEstado({ tipo: 'cargando' });
-                aceptarSesion(s);
+                aceptarSesion({ sesion: r.sesion, expiraEn: r.expiraEn, minutos: r.inactividadMin });
               }}
             />
           )}
@@ -335,6 +377,7 @@ export const ExpedientePublicoPage: React.FC<{ modo?: 'codigo' | 'poliza' }> = (
           )}
           {estado.tipo === 'listo' && sesion && (
             <Expediente
+              modo={modo}
               sesion={sesion.sesion}
               data={estado.data}
               onSubido={async () => {
@@ -344,6 +387,7 @@ export const ExpedientePublicoPage: React.FC<{ modo?: 'codigo' | 'poliza' }> = (
               onRefrescar={() => cargar(true)}
               onActividad={() => {
                 ultimaActividad.current = Date.now();
+                if (modo === 'poliza') anotarActividad(almacenSesion(), ultimaActividad.current);
               }}
               onError={manejarError}
             />
@@ -554,6 +598,7 @@ function Avance({ aprobados, total }: { aprobados: number; total: number }) {
 }
 
 function Expediente({
+  modo,
   sesion,
   data,
   onSubido,
@@ -561,6 +606,7 @@ function Expediente({
   onActividad,
   onError,
 }: {
+  modo: ModoPagina;
   sesion: string;
   data: ExpedientePublico;
   onSubido: () => Promise<void>;
@@ -669,6 +715,7 @@ function Expediente({
               <DocumentoPendiente
                 key={r.tipo}
                 indice={i}
+                modo={modo}
                 sesion={sesion}
                 req={r}
                 producto={r.producto ?? data.producto}
@@ -749,6 +796,7 @@ function CheckAnimado({ grande = false }: { grande?: boolean }) {
 
 function DocumentoPendiente({
   indice,
+  modo,
   sesion,
   req,
   producto,
@@ -758,6 +806,7 @@ function DocumentoPendiente({
   onError,
 }: {
   indice: number;
+  modo: ModoPagina;
   sesion: string;
   req: Requisito;
   producto: string | null;
@@ -805,7 +854,8 @@ function DocumentoPendiente({
     setPct(0);
     onActividad();
     try {
-      const res = await subirDocumentoPublico(sesion, req.tipo, file, (p) => {
+      const enviar = modo === 'poliza' ? subirDocumentoSesionPoliza : subirDocumentoPublico;
+      const res = await enviar(sesion, req.tipo, file, (p) => {
         onActividad();
         setPct(p);
       });
@@ -922,7 +972,10 @@ function DocumentoPendiente({
               accept={ACCEPT_ARCHIVOS}
               disabled={subiendo}
               aria-label={`Subir ${nombre}`}
-              onChange={(e) => void subir(e.target.files?.[0])}
+              onChange={(e) => {
+                onActividad();
+                void subir(e.target.files?.[0]);
+              }}
             />
           </label>
           {!subiendo && (
