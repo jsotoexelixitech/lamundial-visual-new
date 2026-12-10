@@ -133,3 +133,10 @@ test('la página quita ?t= antes de llamar al API y no usa mensajes del servidor
   const acc = readFileSync(new URL('../pages/expedientes/AccesoPoliza.tsx', import.meta.url), 'utf8');
   assert.doesNotMatch(acc, /err\.message/);
 });
+
+test('sin código: «Seguir aquí» y la actividad renuevan la sesión en el servidor (latido)', () => {
+  const pag = readFileSync(new URL('../pages/ExpedientePublicoPage.tsx', import.meta.url), 'utf8').replace(/\r/g, '');
+  assert.match(pag, /const latido = useCallback/);
+  assert.match(pag, /latido\(true\);\n\s+setSegundosAviso\(null\)/); // seguirAqui
+  assert.match(pag, /anotarActividad\(almacenSesion\(\), ultimaActividad\.current\);\n\s+latido\(\);/);
+});
