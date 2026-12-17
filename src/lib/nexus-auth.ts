@@ -102,6 +102,7 @@ export async function login(payload: LoginPayload): Promise<LoginResponse> {
   sessionStorage.setItem('portal_token', data.token);
   sessionStorage.setItem('portal_user', JSON.stringify(data.user));
   sessionStorage.removeItem('portal_sso');
+  sessionStorage.removeItem(GUEST_FLAG);
   return data;
 }
 
@@ -114,10 +115,14 @@ export async function loginSis2000(xlogin: string, xcontrasena: string): Promise
   sessionStorage.setItem('portal_token', data.token);
   sessionStorage.setItem('portal_user', JSON.stringify(data.user));
   sessionStorage.removeItem('portal_sso');
+  sessionStorage.removeItem(GUEST_FLAG);
   return data;
 }
 
 const SSO_FLAG = 'portal_sso';
+const GUEST_FLAG = 'portal_invitado';
+/** Quien cerró sesión en esta pestaña ve el login, no la sesión invitada. */
+const SIN_INVITADO_FLAG = 'portal_sin_invitado';
 
 /**
  * Entrada desde el menú de Sis2000: canjea el pase (?nexus_token=) por la sesión del portal.
@@ -130,7 +135,57 @@ export async function startSsoSession(nexusToken: string): Promise<LoginResponse
   sessionStorage.setItem('portal_token', data.token);
   sessionStorage.setItem('portal_user', JSON.stringify(data.user));
   sessionStorage.setItem(SSO_FLAG, '1');
+  sessionStorage.removeItem(GUEST_FLAG);
   return data;
+}
+
+/**
+ * Marca neutra sin login: Nexus entrega un pase invitado (productor fijo configurado en el
+ * servidor) y se canjea igual que un SSO. Falla si el invitado está apagado (404).
+ */
+export async function startGuestSession(): Promise<LoginResponse> {
+  const { data } = await api.post<{ data?: { nexus_token?: string } }>('/api/portal/invitado');
+  const pase = data?.data?.nexus_token;
+  if (!pase) throw new Error('Acceso invitado no disponible.');
+  const sesion = await startSsoSession(pase);
+  sessionStorage.setItem(GUEST_FLAG, '1');
+  return sesion;
+}
+
+/** La sesión es la invitada de la marca neutra (al vencer, /login pide un pase nuevo). */
+export function isGuestSession(): boolean {
+  return sessionStorage.getItem(GUEST_FLAG) === '1';
+}
+
+/** La sesión invitada se puede abrir sola en /login (nadie cerró sesión en esta pestaña). */
+export function invitadoPermitido(): boolean {
+  return sessionStorage.getItem(SIN_INVITADO_FLAG) !== '1';
+}
+
+/** true si el JWT ya venció (o no se puede leer su vencimiento). */
+function tokenVencido(token: string | null): boolean {
+  if (!token) return true;
+  try {
+    const parte = token.split('.')[1] ?? '';
+    const base64 = parte.replace(/-/g, '+').replace(/_/g, '/');
+    const { exp } = JSON.parse(atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, '='))) as { exp?: number };
+    return typeof exp !== 'number' || exp * 1000 <= Date.now();
+  } catch {
+    return true;
+  }
+}
+
+/** Sesión invitada vencida: se descarta para que /login pida un pase nuevo (sin login). */
+export function descartarInvitadoVencido(): void {
+  if (!isGuestSession() || !tokenVencido(getToken())) return;
+  sessionStorage.removeItem('portal_token');
+  sessionStorage.removeItem('portal_user');
+}
+
+/** A dónde ir sin sesión: la invitada vuelve a /login (se abre sola), SSO a /sso. */
+export function rutaSinSesion(): '/login' | '/sso' {
+  if (isGuestSession()) return '/login';
+  return isSsoSession() ? '/sso' : '/login';
 }
 
 /** La sesión viene del menú de Sis2000 (se mantiene aunque la sesión venza). */
@@ -142,6 +197,7 @@ export function isSsoSession(): boolean {
 export function logout(): void {
   sessionStorage.removeItem('portal_token');
   sessionStorage.removeItem('portal_user');
+  sessionStorage.setItem(SIN_INVITADO_FLAG, '1');
 }
 
 /** Devuelve el usuario actual desde sessionStorage. */

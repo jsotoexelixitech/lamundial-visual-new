@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import {
   getCurrentUser,
-  isSsoSession,
+  rutaSinSesion,
   getToken,
   ssoDelegate,
   registerAudit,
@@ -60,7 +60,7 @@ export const DashboardPage: React.FC = () => {
   const sheetCloseRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    if (!userId) navigate(isSsoSession() ? '/sso' : '/login');
+    if (!userId) navigate(rutaSinSesion());
   }, [userId, navigate]);
 
   const lineCounts = useMemo(() => {

@@ -2,14 +2,14 @@ import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { LoginPage } from '@/pages/LoginPage';
 import { LoginPasarelaPage } from '@/pages/LoginPasarelaPage';
-import { LoginPageNeutra } from '@/pages/LoginPageNeutra';
+import { EntradaNeutraPage } from '@/pages/EntradaNeutraPage';
 import { SsoEntryPage } from '@/pages/SsoEntryPage';
 import { DashboardPage } from '@/pages/DashboardPage';
 import { AuditPage } from '@/pages/AuditPage';
 import { UsersAdminPage } from '@/pages/UsersAdminPage';
 import { PortalShell } from '@/layouts/PortalShell';
 import { PortalSessionProvider } from '@/context/PortalSessionContext';
-import { getCurrentUser, isSsoSession } from '@/lib/nexus-auth';
+import { descartarInvitadoVencido, getCurrentUser, rutaSinSesion } from '@/lib/nexus-auth';
 import { isPortalAdmin } from '@/lib/portal-sso-config';
 import { esMarcaNeutra } from '@/lib/marca';
 
@@ -18,9 +18,10 @@ const MonitorExpedientesPage = lazy(() => import('@/pages/MonitorExpedientesPage
 const ExpedientePublicoPage = lazy(() => import('@/pages/ExpedientePublicoPage'));
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
+  descartarInvitadoVencido();
   const user = getCurrentUser();
   // Quien entró desde Sis2000 no ve el login: vuelve a la entrada SSO.
-  if (!user) return <Navigate to={isSsoSession() ? '/sso' : '/login'} replace />;
+  if (!user) return <Navigate to={rutaSinSesion()} replace />;
   return <>{children}</>;
 }
 
@@ -56,8 +57,8 @@ function App() {
   return (
     <BrowserRouter basename={import.meta.env.BASE_URL}>
       <Routes>
-        {/* Marca neutra: login Auros propio (sin La Mundial); el de La Mundial no cambia. */}
-        <Route path="/login" element={esMarcaNeutra() ? <LoginPageNeutra /> : <LoginPage />} />
+        {/* Marca neutra: entra sin login con la sesión invitada; si Nexus no la da, login Auros. */}
+        <Route path="/login" element={esMarcaNeutra() ? <EntradaNeutraPage /> : <LoginPage />} />
         {/* Marca neutra: un solo login (sin acceso Pasarela / Gestor). */}
         <Route path="/login-pasarela" element={esMarcaNeutra() ? <Navigate to="/login" replace /> : <LoginPasarelaPage />} />
         <Route path="/sso" element={<SsoEntryPage />} />
