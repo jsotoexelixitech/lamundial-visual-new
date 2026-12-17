@@ -103,6 +103,7 @@ export async function login(payload: LoginPayload): Promise<LoginResponse> {
   sessionStorage.setItem('portal_user', JSON.stringify(data.user));
   sessionStorage.removeItem('portal_sso');
   sessionStorage.removeItem(GUEST_FLAG);
+  sessionStorage.removeItem(GUEST_VENCE);
   return data;
 }
 
@@ -116,6 +117,7 @@ export async function loginSis2000(xlogin: string, xcontrasena: string): Promise
   sessionStorage.setItem('portal_user', JSON.stringify(data.user));
   sessionStorage.removeItem('portal_sso');
   sessionStorage.removeItem(GUEST_FLAG);
+  sessionStorage.removeItem(GUEST_VENCE);
   return data;
 }
 
@@ -123,6 +125,10 @@ const SSO_FLAG = 'portal_sso';
 const GUEST_FLAG = 'portal_invitado';
 /** Quien cerró sesión en esta pestaña ve el login, no la sesión invitada. */
 const SIN_INVITADO_FLAG = 'portal_sin_invitado';
+/** Hora (ms) en que vence la sesión invitada: el token de Nexus va cifrado y no se puede leer. */
+const GUEST_VENCE = 'portal_invitado_vence';
+/** Nexus da 2 h a la sesión demo; se renueva un poco antes. */
+const GUEST_DURACION_MS = 110 * 60 * 1000;
 
 /**
  * Entrada desde el menú de Sis2000: canjea el pase (?nexus_token=) por la sesión del portal.
@@ -136,6 +142,7 @@ export async function startSsoSession(nexusToken: string): Promise<LoginResponse
   sessionStorage.setItem('portal_user', JSON.stringify(data.user));
   sessionStorage.setItem(SSO_FLAG, '1');
   sessionStorage.removeItem(GUEST_FLAG);
+  sessionStorage.removeItem(GUEST_VENCE);
   return data;
 }
 
@@ -149,6 +156,7 @@ export async function startGuestSession(): Promise<LoginResponse> {
   if (!pase) throw new Error('Acceso invitado no disponible.');
   const sesion = await startSsoSession(pase);
   sessionStorage.setItem(GUEST_FLAG, '1');
+  sessionStorage.setItem(GUEST_VENCE, String(Date.now() + GUEST_DURACION_MS));
   return sesion;
 }
 
@@ -162,22 +170,11 @@ export function invitadoPermitido(): boolean {
   return sessionStorage.getItem(SIN_INVITADO_FLAG) !== '1';
 }
 
-/** true si el JWT ya venció (o no se puede leer su vencimiento). */
-function tokenVencido(token: string | null): boolean {
-  if (!token) return true;
-  try {
-    const parte = token.split('.')[1] ?? '';
-    const base64 = parte.replace(/-/g, '+').replace(/_/g, '/');
-    const { exp } = JSON.parse(atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, '='))) as { exp?: number };
-    return typeof exp !== 'number' || exp * 1000 <= Date.now();
-  } catch {
-    return true;
-  }
-}
-
 /** Sesión invitada vencida: se descarta para que /login pida un pase nuevo (sin login). */
 export function descartarInvitadoVencido(): void {
-  if (!isGuestSession() || !tokenVencido(getToken())) return;
+  if (!isGuestSession()) return;
+  const vence = Number(sessionStorage.getItem(GUEST_VENCE));
+  if (Number.isFinite(vence) && vence > Date.now()) return;
   sessionStorage.removeItem('portal_token');
   sessionStorage.removeItem('portal_user');
 }
